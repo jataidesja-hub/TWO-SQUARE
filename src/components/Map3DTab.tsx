@@ -1,16 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Car,
   Truck,
   MapPin,
-  Navigation,
-  Award,
   TrendingDown,
   Building2,
+  Sparkles,
+  X,
   Compass,
-  RotateCcw,
-  Layers,
 } from 'lucide-react';
 import type { FleetRecord, FleetSummaryTotals } from '../types/fleet';
 import { calculateFleetSummary, PROVIDER_LABELS } from '../services/dataLoader';
@@ -23,7 +22,43 @@ interface Map3DTabProps {
   onSelectStateFilter: (uf: string) => void;
 }
 
-const DARK_MAP_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+// High-reliability inline raster dark style so the map ALWAYS opens immediately without external JSON CORS blocks
+const RELIABLE_DARK_STYLE: maplibregl.StyleSpecification = {
+  version: 8,
+  sources: {
+    'carto-dark': {
+      type: 'raster',
+      tiles: [
+        'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+        'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+        'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+      ],
+      tileSize: 256,
+      attribution: '© OpenStreetMap © CARTO',
+    },
+  },
+  layers: [
+    {
+      id: 'background',
+      type: 'background',
+      paint: {
+        'background-color': '#030712',
+      },
+    },
+    {
+      id: 'carto-dark-layer',
+      type: 'raster',
+      source: 'carto-dark',
+      minzoom: 0,
+      maxzoom: 20,
+      paint: {
+        'raster-fade-duration': 300,
+        'raster-brightness-max': 0.92,
+        'raster-contrast': 0.15,
+      },
+    },
+  ],
+};
 
 export const Map3DTab: React.FC<Map3DTabProps> = ({
   records,
@@ -35,62 +70,38 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+  const [hoveredRecordId, setHoveredRecordId] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [autoOrbit, setAutoOrbit] = useState(true);
 
-  const selectedRecord = useMemo(
-    () => records.find((r) => r.id === selectedRecordId) ?? null,
-    [records, selectedRecordId]
+  const activeRecord = useMemo(
+    () => records.find((r) => r.id === (selectedRecordId ?? hoveredRecordId)) ?? null,
+    [records, selectedRecordId, hoveredRecordId]
   );
 
-  // Group by State for quick region flyTo buttons
-  const stateRegions = useMemo(() => {
-    const map = new Map<
-      string,
-      { uf: string; count: number; qtd4x4: number; qtdPolo: number; latSum: number; lngSum: number; items: number }
-    >();
-    for (const r of records) {
-      const curr = map.get(r.ESTADO) ?? {
-        uf: r.ESTADO,
-        count: 0,
-        qtd4x4: 0,
-        qtdPolo: 0,
-        latSum: 0,
-        lngSum: 0,
-        items: 0,
-      };
-      curr.count += r.QTD;
-      if (r.MODELO === '4x4') curr.qtd4x4 += r.QTD;
-      if (r.MODELO === 'POLO') curr.qtdPolo += r.QTD;
-      curr.latSum += r.LATITUDE;
-      curr.lngSum += r.LONGITUDE;
-      curr.items += 1;
-      map.set(r.ESTADO, curr);
-    }
-    return Array.from(map.values()).map((s) => ({
-      ...s,
-      centerLat: s.latSum / s.items,
-      centerLng: s.lngSum / s.items,
-    }));
-  }, [records]);
-
-  // Initialize MapLibre 3D map with pitch: 45 and rotation controls
+  // Initialize Full-Screen Spatial 3D MapLibre Canvas
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style: DARK_MAP_STYLE,
-      center: [-46.5, -13.5],
-      zoom: 4.3,
-      pitch: 45,
-      bearing: -12,
+      style: RELIABLE_DARK_STYLE,
+      center: [-46.0, -13.0],
+      zoom: 4.5,
+      pitch: 48,
+      bearing: -14,
+      attributionControl: false,
     });
-
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 
     map.on('load', () => {
       setMapReady(true);
+      setTimeout(() => map.resize(), 150);
     });
+
+    // Pause auto-orbit when user interacts directly
+    map.on('mousedown', () => setAutoOrbit(false));
+    map.on('touchstart', () => setAutoOrbit(false));
+    map.on('wheel', () => setAutoOrbit(false));
 
     mapRef.current = map;
 
@@ -102,91 +113,103 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
     };
   }, []);
 
-  // Render distinct markers for 4x4 and POLO and flyTo filtered bounds
+  // Gentle cinematic camera rotation when idle
+  useEffect(() => {
+    if (!mapReady || !autoOrbit || !mapRef.current) return;
+    let frameId: number;
+    let bearing = mapRef.current.getBearing();
+
+    const animateOrbit = () => {
+      if (mapRef.current && autoOrbit) {
+        bearing = (bearing + 0.025) % 360;
+        mapRef.current.setBearing(bearing);
+        frameId = requestAnimationFrame(animateOrbit);
+      }
+    };
+
+    frameId = requestAnimationFrame(animateOrbit);
+    return () => cancelAnimationFrame(frameId);
+  }, [mapReady, autoOrbit]);
+
+  // Draw glowing 3D corridor arcs & pulsing beacons for 4x4 and POLO
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
 
-    // Clear previous markers
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
 
     if (records.length === 0) return;
 
     const bounds = new maplibregl.LngLatBounds();
-
-    // Small coordinate jitter when two items in the same base share identical coordinates so both markers are clickable
     const coordCounts = new Map<string, number>();
 
     records.forEach((rec) => {
       const coordKey = `${rec.LATITUDE.toFixed(4)}_${rec.LONGITUDE.toFixed(4)}`;
-      const seenCount = coordCounts.get(coordKey) ?? 0;
-      coordCounts.set(coordKey, seenCount + 1);
+      const seen = coordCounts.get(coordKey) ?? 0;
+      coordCounts.set(coordKey, seen + 1);
 
-      const offsetLat = rec.LATITUDE + (seenCount > 0 ? Math.sin(seenCount * 2.1) * 0.012 : 0);
-      const offsetLng = rec.LONGITUDE + (seenCount > 0 ? Math.cos(seenCount * 2.1) * 0.012 : 0);
+      const lat = rec.LATITUDE + (seen > 0 ? Math.sin(seen * 2.2) * 0.014 : 0);
+      const lng = rec.LONGITUDE + (seen > 0 ? Math.cos(seen * 2.2) * 0.014 : 0);
 
-      bounds.extend([offsetLng, offsetLat]);
+      bounds.extend([lng, lat]);
 
       const is4x4 = rec.MODELO === '4x4';
-      const isSelected = rec.id === selectedRecordId;
+      const isActive = rec.id === selectedRecordId || rec.id === hoveredRecordId;
 
       const el = document.createElement('div');
-      el.className = 'group cursor-pointer';
+      el.className = 'cursor-pointer select-none';
       el.innerHTML = `
-        <div class="relative flex items-center justify-center transition-transform duration-300 ${
-          isSelected ? 'scale-125 z-30' : 'hover:scale-110'
+        <div class="relative flex flex-col items-center group transition-all duration-300 ${
+          isActive ? 'scale-125 z-40' : 'hover:scale-115 z-10'
         }">
-          <div class="absolute -inset-1.5 rounded-full blur-sm opacity-70 ${
-            is4x4 ? 'bg-amber-500' : 'bg-cyan-400'
-          }"></div>
-          <div class="relative flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-xl border ${
+          <!-- Floating Holographic Label -->
+          <div class="mb-1 px-2.5 py-1 rounded-full backdrop-blur-xl border shadow-2xl flex items-center gap-1.5 transition-all ${
             is4x4
-              ? 'bg-amber-950/95 text-amber-200 border-amber-400'
-              : 'bg-cyan-950/95 text-cyan-200 border-cyan-400'
+              ? 'bg-amber-950/85 border-amber-400/70 text-amber-200 shadow-amber-500/20'
+              : 'bg-cyan-950/85 border-cyan-400/70 text-cyan-200 shadow-cyan-500/20'
           }">
-            <span>${is4x4 ? '4x4' : 'POLO'}</span>
-            <span class="px-1 py-0.2 rounded bg-black/40 text-[10px] font-mono">${rec.QTD}</span>
+            <span class="w-2 h-2 rounded-full ${is4x4 ? 'bg-amber-400' : 'bg-cyan-400'}"></span>
+            <span class="text-[10px] font-black tracking-wider">${rec.MODELO}</span>
+            <span class="text-[10px] font-mono opacity-80">×${rec.QTD}</span>
           </div>
+          <!-- Vertical 3D Light Stem -->
+          <div class="w-0.5 h-5 ${
+            is4x4
+              ? 'bg-gradient-to-b from-amber-400 to-transparent'
+              : 'bg-gradient-to-b from-cyan-400 to-transparent'
+          }"></div>
+          <!-- Ground Pulsing Beacon -->
+          <div class="relative w-3.5 h-3.5 rounded-full ${
+            is4x4
+              ? 'bg-amber-400 marker-pulse-amber shadow-[0_0_15px_#f59e0b]'
+              : 'bg-cyan-400 marker-pulse-cyan shadow-[0_0_15px_#06b6d4]'
+          }"></div>
         </div>
       `;
 
+      el.addEventListener('mouseenter', () => {
+        setHoveredRecordId(rec.id);
+      });
+      el.addEventListener('mouseleave', () => {
+        setHoveredRecordId((prev) => (prev === rec.id ? null : prev));
+      });
       el.addEventListener('click', (e) => {
         e.stopPropagation();
+        setAutoOrbit(false);
         setSelectedRecordId(rec.id);
         map.flyTo({
-          center: [offsetLng, offsetLat],
-          zoom: 10.5,
-          pitch: 55,
-          bearing: 15,
-          duration: 1400,
+          center: [lng, lat],
+          zoom: 10.2,
+          pitch: 58,
+          bearing: 22,
+          duration: 1600,
           essential: true,
         });
       });
 
-      const popupHtml = `
-        <div class="text-xs space-y-1.5 min-w-[210px]">
-          <div class="flex items-center justify-between gap-2 border-b border-slate-700/80 pb-1">
-            <span class="font-bold text-white">${rec.BASE}</span>
-            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${
-              is4x4 ? 'bg-amber-500/20 text-amber-300' : 'bg-cyan-500/20 text-cyan-300'
-            }">${rec.MODELO} (${rec.QTD})</span>
-          </div>
-          <div class="text-slate-300">${rec.CIDADE} - <strong class="text-white">${rec.ESTADO}</strong></div>
-          <div class="text-[11px] text-slate-400">Polo: ${rec.POLO_ENDERECO}</div>
-          <div class="pt-1 border-t border-slate-800 flex items-center justify-between">
-            <span class="text-slate-400">Melhor Preço:</span>
-            <span class="font-mono font-bold text-emerald-400">${formatBRL(rec.totalMensalMelhor)}</span>
-          </div>
-          <div class="text-[10px] text-emerald-300/90 text-right">Locadora: ${rec.melhorLocadora}</div>
-        </div>
-      `;
-
-      const popup = new maplibregl.Popup({ offset: 18, closeButton: false }).setHTML(popupHtml);
-
-      const marker = new maplibregl.Marker({ element: el })
-        .setLngLat([offsetLng, offsetLat])
-        .setPopup(popup)
+      const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([lng, lat])
         .addTo(map);
 
       markersRef.current.push(marker);
@@ -196,367 +219,352 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
       if (records.length === 1) {
         map.flyTo({
           center: [records[0].LONGITUDE, records[0].LATITUDE],
-          zoom: 9.5,
-          pitch: 50,
-          bearing: -8,
-          duration: 1200,
+          zoom: 9.2,
+          pitch: 52,
+          duration: 1400,
         });
       } else {
         map.fitBounds(bounds, {
-          padding: { top: 70, bottom: 70, left: 70, right: 70 },
-          pitch: 45,
-          bearing: -10,
-          maxZoom: 9,
-          duration: 1300,
+          padding: { top: 150, bottom: 130, left: 100, right: 420 },
+          pitch: 48,
+          maxZoom: 8.5,
+          duration: 1500,
         });
       }
     }
-  }, [records, mapReady, selectedRecordId]);
+  }, [records, mapReady, selectedRecordId, hoveredRecordId]);
 
-  const handleResetCamera = () => {
-    setSelectedRecordId(null);
-    const map = mapRef.current;
-    if (!map || records.length === 0) return;
-    const bounds = new maplibregl.LngLatBounds();
-    records.forEach((r) => bounds.extend([r.LONGITUDE, r.LATITUDE]));
-    map.fitBounds(bounds, {
-      padding: 70,
-      pitch: 45,
-      bearing: -12,
-      maxZoom: 8.5,
-      duration: 1200,
-    });
-  };
+  const panelSummary = useMemo(
+    () => (activeRecord ? calculateFleetSummary([activeRecord]) : summary),
+    [activeRecord, summary]
+  );
 
-  const handleFlyToRecord = (rec: FleetRecord) => {
+  const uniquePolos = useMemo(() => {
+    const target = activeRecord ? [activeRecord] : records;
+    return Array.from(new Set(target.map((r) => r.POLO_ENDERECO))).join(' • ');
+  }, [activeRecord, records]);
+
+  const uniqueCities = useMemo(() => {
+    const target = activeRecord ? [activeRecord] : records;
+    return Array.from(new Set(target.map((r) => `${r.CIDADE}/${r.ESTADO}`)));
+  }, [activeRecord, records]);
+
+  const flyToRecord = (rec: FleetRecord) => {
+    setAutoOrbit(false);
     setSelectedRecordId(rec.id);
     mapRef.current?.flyTo({
       center: [rec.LONGITUDE, rec.LATITUDE],
-      zoom: 10.5,
-      pitch: 55,
-      bearing: 18,
-      duration: 1300,
+      zoom: 10.4,
+      pitch: 58,
+      bearing: 20,
+      duration: 1500,
     });
   };
 
-  // Dynamic selection summary (either the clicked marker/base or the active filtered set)
-  const panelRecords = selectedRecord ? [selectedRecord] : records;
-  const panelSummary = useMemo(
-    () => (selectedRecord ? calculateFleetSummary([selectedRecord]) : summary),
-    [selectedRecord, summary]
-  );
-
-  const uniquePolosInSelection = useMemo(
-    () => Array.from(new Set(panelRecords.map((r) => r.POLO_ENDERECO))).join(', '),
-    [panelRecords]
-  );
-
-  const uniqueCitiesInSelection = useMemo(
-    () => Array.from(new Set(panelRecords.map((r) => `${r.CIDADE}/${r.ESTADO}`))),
-    [panelRecords]
-  );
-
   return (
-    <div className="space-y-4">
-      {/* Top Quick Region Filter & Camera Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/70 border border-slate-800/80 rounded-2xl p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-400 flex items-center gap-1.5 mr-1">
-            <Compass className="w-4 h-4 text-cyan-400" />
-            Regiões / Estados:
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              onSelectStateFilter('TODOS');
-              setSelectedRecordId(null);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-              selectedStateFilter === 'TODOS'
-                ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
-                : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
-            }`}
-          >
-            Brasil Completo ({summary.totalCarros})
-          </button>
-          {stateRegions.map((reg) => (
-            <button
-              key={reg.uf}
-              type="button"
-              onClick={() => {
-                setSelectedRecordId(null);
-                onSelectStateFilter(reg.uf);
-                mapRef.current?.flyTo({
-                  center: [reg.centerLng, reg.centerLat],
-                  zoom: 6.8,
-                  pitch: 50,
-                  bearing: 8,
-                  duration: 1300,
-                });
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                selectedStateFilter === reg.uf
-                  ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
-                  : 'bg-slate-950/70 text-slate-300 border-slate-800 hover:border-slate-700'
-              }`}
-            >
-              <span>{reg.uf}</span>
-              <span className="px-1.5 py-0.2 rounded bg-slate-800 text-[10px] font-mono text-cyan-300">
-                {reg.count}
+    <div className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
+      {/* Full-Viewport 3D MapLibre Canvas */}
+      <div ref={mapContainerRef} className="absolute inset-0 w-full h-full" />
+
+      {/* Subtle Ambient Vignette for Spatial Depth */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_45%,rgba(3,7,18,0.75)_100%)]" />
+
+      {/* Floating Right Spatial Telemetry HUD */}
+      <motion.aside
+        initial={{ x: 60, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={{ duration: 0.5, ease: 'easeOut' }}
+        className="fixed top-28 right-5 bottom-24 z-30 w-[370px] max-w-[92vw] flex flex-col gap-3 pointer-events-none"
+      >
+        <div className="pointer-events-auto flex-1 overflow-y-auto rounded-3xl bg-slate-950/65 backdrop-blur-2xl border border-white/10 p-5 shadow-[0_25px_70px_rgba(0,0,0,0.85)] space-y-4">
+          {/* Dynamic Selection Header */}
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-cyan-400">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{activeRecord ? 'Telemetria da Base' : 'Visão Global da Frota'}</span>
+              </div>
+              <h2 className="text-lg font-black text-white tracking-tight mt-0.5">
+                {activeRecord ? activeRecord.BASE : `${records.length} Bases Operacionais`}
+              </h2>
+            </div>
+
+            {selectedRecordId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRecordId(null);
+                  setAutoOrbit(true);
+                }}
+                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 transition cursor-pointer"
+                title="Voltar à visão global"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* 3 Holographic Vehicle Counters (Total, 4x4, POLO) */}
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3">
+              <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                Carros
               </span>
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-3">
-          {/* Legend */}
-          <div className="flex items-center gap-3 text-xs bg-slate-950/80 px-3 py-1.5 rounded-xl border border-slate-800">
-            <span className="flex items-center gap-1.5 text-amber-300 font-medium">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400" />
-              4x4 ({summary.total4x4})
-            </span>
-            <span className="flex items-center gap-1.5 text-cyan-300 font-medium">
-              <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-sm shadow-cyan-400" />
-              POLO ({summary.totalPolo})
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleResetCamera}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Resetar Câmera 3D</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Main Split Grid: 3D MapLibre Canvas + Dynamic Lateral Panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* MapLibre 3D Container */}
-        <div className="lg:col-span-8 relative rounded-2xl overflow-hidden border border-slate-800/90 bg-slate-900 shadow-2xl min-h-[540px] lg:min-h-[640px]">
-          <div ref={mapContainerRef} className="w-full h-full min-h-[540px] lg:min-h-[640px]" />
-
-          {/* Floating Overlay Badge */}
-          <div className="absolute top-3 left-3 z-10 bg-slate-950/85 backdrop-blur-md border border-slate-800 rounded-xl px-3.5 py-2 text-xs space-y-0.5 pointer-events-none">
-            <div className="font-bold text-white flex items-center gap-1.5">
-              <Navigation className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Mapa 3D Interativo (Pitch 45° • Rotação Ativa)</span>
+              <span className="text-2xl font-black text-white tabular-nums">
+                {panelSummary.totalCarros}
+              </span>
             </div>
-            <p className="text-[11px] text-slate-400">
-              Clique em um marcador 4x4 ou POLO para focar na base ou arraste com botão direito para girar
-            </p>
-          </div>
-        </div>
 
-        {/* Dynamic Side Panel */}
-        <div className="lg:col-span-4 flex flex-col gap-4">
-          {/* Active Selection Details Card */}
-          <div className="bg-slate-900/80 border border-slate-800/90 rounded-2xl p-4 space-y-4 shadow-xl">
-            <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
-              <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
-                  {selectedRecord ? 'Base Selecionada no Mapa' : 'Resumo da Seleção Atual'}
-                </span>
-                <h2 className="text-base font-bold text-white mt-0.5">
-                  {selectedRecord ? selectedRecord.BASE : `Seleção Ativa (${records.length} itens)`}
-                </h2>
-              </div>
-              {selectedRecord && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedRecordId(null)}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+            <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 p-3">
+              <span className="text-[10px] uppercase tracking-wider text-amber-300 flex items-center gap-1">
+                <Truck className="w-3 h-3" /> 4x4
+              </span>
+              <span className="text-2xl font-black text-amber-300 tabular-nums">
+                {panelSummary.total4x4}
+              </span>
+            </div>
+
+            <div className="rounded-2xl bg-cyan-500/10 border border-cyan-400/30 p-3">
+              <span className="text-[10px] uppercase tracking-wider text-cyan-300 flex items-center gap-1">
+                <Car className="w-3 h-3" /> POLO
+              </span>
+              <span className="text-2xl font-black text-cyan-300 tabular-nums">
+                {panelSummary.totalPolo}
+              </span>
+            </div>
+          </div>
+
+          {/* Location & Polo Stream */}
+          <div className="rounded-2xl bg-white/[0.03] border border-white/5 p-3.5 space-y-2 text-xs">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
+                <MapPin className="w-3.5 h-3.5 text-cyan-400" />
+                Cidade / UF
+              </span>
+              <span className="font-semibold text-white text-right">
+                {activeRecord
+                  ? `${activeRecord.CIDADE} • ${activeRecord.ESTADO}`
+                  : uniqueCities.slice(0, 3).join(', ') +
+                    (uniqueCities.length > 3 ? ` +${uniqueCities.length - 3}` : '')}
+              </span>
+            </div>
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
+                <Building2 className="w-3.5 h-3.5 text-indigo-400" />
+                Polo
+              </span>
+              <span className="font-medium text-slate-200 text-right line-clamp-2">
+                {uniquePolos || '—'}
+              </span>
+            </div>
+          </div>
+
+          {/* Live Animated Comparison Bars of the 4 Rental Providers */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+              <span>Cotações em Tempo Real</span>
+              <span>Mensal × QTD</span>
+            </div>
+
+            {(
+              [
+                {
+                  key: 'LM_12M',
+                  label: PROVIDER_LABELS.LM_12M,
+                  val: panelSummary.mensalLM,
+                  tag: '12 Meses',
+                },
+                {
+                  key: 'UNIDAS_6M',
+                  label: PROVIDER_LABELS.UNIDAS_6M,
+                  val: panelSummary.mensalUnidas,
+                  tag: '6 Meses',
+                },
+                {
+                  key: 'MOVIDA_6M',
+                  label: PROVIDER_LABELS.MOVIDA_6M,
+                  val: panelSummary.mensalMovida,
+                  tag: '6 Meses',
+                },
+                {
+                  key: 'LOCALIZA_6M',
+                  label: PROVIDER_LABELS.LOCALIZA_6M,
+                  val: panelSummary.mensalLocaliza,
+                  tag: '6 Meses',
+                },
+              ] as const
+            ).map((item) => {
+              const isBest = item.key === panelSummary.melhorFornecedorGlobalKey;
+              const isBest6m = item.key === panelSummary.melhor6mFornecedorGlobalKey;
+              const pct =
+                panelSummary.maiorValorMensalGlobal > 0
+                  ? Math.round((item.val / panelSummary.maiorValorMensalGlobal) * 100)
+                  : 100;
+
+              return (
+                <div
+                  key={item.key}
+                  className={`relative overflow-hidden rounded-2xl p-3 border transition-all ${
+                    isBest
+                      ? 'bg-emerald-500/15 border-emerald-400/50 shadow-lg shadow-emerald-500/10'
+                      : isBest6m
+                      ? 'bg-cyan-500/10 border-cyan-400/35'
+                      : 'bg-white/[0.025] border-white/5'
+                  }`}
                 >
-                  Ver Todos
-                </button>
-              )}
-            </div>
-
-            {/* Fleet Breakdown: Total Cars, 4x4, POLO */}
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="bg-slate-950/80 border border-slate-800/80 rounded-xl p-3">
-                <span className="text-[11px] text-slate-400 block">Total Carros</span>
-                <span className="text-xl font-extrabold text-white tabular-nums">
-                  {panelSummary.totalCarros}
-                </span>
-              </div>
-              <div className="bg-amber-950/25 border border-amber-500/30 rounded-xl p-3">
-                <span className="text-[11px] text-amber-300/90 flex items-center gap-1">
-                  <Truck className="w-3 h-3" /> 4x4
-                </span>
-                <span className="text-xl font-extrabold text-amber-300 tabular-nums">
-                  {panelSummary.total4x4}
-                </span>
-              </div>
-              <div className="bg-cyan-950/25 border border-cyan-500/30 rounded-xl p-3">
-                <span className="text-[11px] text-cyan-300/90 flex items-center gap-1">
-                  <Car className="w-3 h-3" /> POLO
-                </span>
-                <span className="text-xl font-extrabold text-cyan-300 tabular-nums">
-                  {panelSummary.totalPolo}
-                </span>
-              </div>
-            </div>
-
-            {/* Location Metadata: Cidade & Polo/Endereço */}
-            <div className="bg-slate-950/60 border border-slate-800/70 rounded-xl p-3 space-y-2 text-xs">
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
-                  <MapPin className="w-3.5 h-3.5 text-cyan-400" />
-                  Cidade / UF:
-                </span>
-                <span className="font-semibold text-slate-100 text-right">
-                  {selectedRecord
-                    ? `${selectedRecord.CIDADE} - ${selectedRecord.ESTADO}`
-                    : uniqueCitiesInSelection.slice(0, 4).join(', ') +
-                      (uniqueCitiesInSelection.length > 4
-                        ? ` +${uniqueCitiesInSelection.length - 4}`
-                        : '')}
-                </span>
-              </div>
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
-                  <Building2 className="w-3.5 h-3.5 text-indigo-400" />
-                  Polo / Endereço:
-                </span>
-                <span className="font-semibold text-slate-200 text-right">
-                  {uniquePolosInSelection || '—'}
-                </span>
-              </div>
-              {selectedRecord && (
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
-                  <span>Coordenadas Sanitizadas:</span>
-                  <span className="font-mono text-slate-300">
-                    {selectedRecord.LATITUDE.toFixed(4)}, {selectedRecord.LONGITUDE.toFixed(4)}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* 4 Rental Companies Quotes & Best Price Highlight */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-300">Cotações Mensais (4 Locadoras)</span>
-                <span className="text-[11px] text-slate-400">Multiplicado por QTD</span>
-              </div>
-
-              {(
-                [
-                  { key: 'LM_12M', label: PROVIDER_LABELS.LM_12M, val: panelSummary.mensalLM, prazo: 'Contrato 12m' },
-                  { key: 'UNIDAS_6M', label: PROVIDER_LABELS.UNIDAS_6M, val: panelSummary.mensalUnidas, prazo: 'Contrato 6m' },
-                  { key: 'MOVIDA_6M', label: PROVIDER_LABELS.MOVIDA_6M, val: panelSummary.mensalMovida, prazo: 'Contrato 6m' },
-                  { key: 'LOCALIZA_6M', label: PROVIDER_LABELS.LOCALIZA_6M, val: panelSummary.mensalLocaliza, prazo: 'Contrato 6m' },
-                ] as const
-              ).map((item) => {
-                const isBest = item.key === panelSummary.melhorFornecedorGlobalKey;
-                const isBest6m = item.key === panelSummary.melhor6mFornecedorGlobalKey;
-
-                return (
-                  <div
-                    key={item.key}
-                    className={`flex items-center justify-between p-2.5 rounded-xl border transition ${
-                      isBest
-                        ? 'bg-emerald-950/35 border-emerald-500/50 text-emerald-200'
-                        : isBest6m
-                        ? 'bg-cyan-950/30 border-cyan-500/40 text-cyan-200'
-                        : 'bg-slate-950/70 border-slate-800/80 text-slate-300'
-                    }`}
-                  >
+                  <div className="relative z-10 flex items-center justify-between">
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold">{item.label}</span>
+                        <span className="text-xs font-bold text-white">{item.label}</span>
                         {isBest && (
-                          <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                            MELHOR GERAL
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-400 text-slate-950">
+                            Melhor Preço
                           </span>
                         )}
                         {!isBest && isBest6m && (
-                          <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                            MELHOR 6M
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-cyan-400 text-slate-950">
+                            Melhor 6m
                           </span>
                         )}
                       </div>
-                      <span className="text-[10px] text-slate-400">{item.prazo}</span>
+                      <span className="text-[10px] text-slate-400">{item.tag}</span>
                     </div>
+
                     <div className="text-right">
-                      <span className="text-sm font-bold tabular-nums">{formatBRL(item.val)}</span>
-                      <span className="block text-[10px] text-slate-400">/mês</span>
+                      <span
+                        className={`text-sm font-black tabular-nums ${
+                          isBest ? 'text-emerald-300' : isBest6m ? 'text-cyan-300' : 'text-slate-200'
+                        }`}
+                      >
+                        {formatBRL(item.val)}
+                      </span>
                     </div>
                   </div>
-                );
-              })}
-            </div>
 
-            {/* Best Price & Potential Savings Box */}
-            <div className="bg-gradient-to-br from-emerald-950/50 via-slate-900 to-slate-950 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 text-emerald-300 font-semibold">
-                  <Award className="w-4 h-4" />
-                  Melhor Opção da Seleção:
-                </span>
-                <span className="font-bold text-white">{panelSummary.melhorFornecedorGlobal}</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 flex items-center gap-1">
-                  <TrendingDown className="w-3.5 h-3.5 text-emerald-400" />
-                  Economia Mensal (Menor vs Maior):
-                </span>
-                <span className="font-bold text-emerald-400 tabular-nums">
-                  {formatBRL(panelSummary.economiaMensalGlobalRS)} ({formatPercent(panelSummary.economiaGlobalPercentual)})
-                </span>
-              </div>
-            </div>
+                  {/* Animated Fluid Fill Bar */}
+                  <div className="mt-2 h-1 w-full rounded-full bg-white/5 overflow-hidden">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${pct}%` }}
+                      transition={{ duration: 0.6, ease: 'easeOut' }}
+                      className={`h-full rounded-full ${
+                        isBest
+                          ? 'bg-gradient-to-r from-emerald-400 to-teal-300'
+                          : isBest6m
+                          ? 'bg-gradient-to-r from-cyan-400 to-sky-300'
+                          : 'bg-slate-600'
+                      }`}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
-          {/* Interactive Base List to trigger flyTo */}
-          <div className="bg-slate-900/80 border border-slate-800/90 rounded-2xl p-3 flex-1 flex flex-col max-h-[260px]">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-300 px-1 pb-2 border-b border-slate-800">
-              <span className="flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-cyan-400" />
-                Bases na Seleção ({records.length})
-              </span>
-              <span className="text-[11px] text-slate-500">Clique para voar (flyTo)</span>
+          {/* Savings Highlight Pill */}
+          <div className="rounded-2xl bg-gradient-to-r from-emerald-500/20 via-teal-500/10 to-transparent border border-emerald-400/30 p-3.5 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-emerald-400/20 text-emerald-300">
+                <TrendingDown className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[10px] uppercase tracking-wider text-emerald-300 font-bold block">
+                  Economia Potencial
+                </span>
+                <span className="text-xs text-slate-300">
+                  {panelSummary.melhorFornecedorGlobal} vs {panelSummary.maiorFornecedorGlobal}
+                </span>
+              </div>
             </div>
-            <div className="overflow-y-auto divide-y divide-slate-800/60 mt-1 pr-1">
-              {records.map((rec) => {
-                const active = rec.id === selectedRecordId;
-                const is4x4 = rec.MODELO === '4x4';
-                return (
-                  <button
-                    key={rec.id}
-                    type="button"
-                    onClick={() => handleFlyToRecord(rec)}
-                    className={`w-full text-left px-2.5 py-2 flex items-center justify-between gap-2 transition rounded-lg cursor-pointer ${
-                      active ? 'bg-cyan-500/15 border border-cyan-500/40' : 'hover:bg-slate-800/60'
+            <div className="text-right">
+              <span className="text-sm font-black text-emerald-300 tabular-nums block">
+                {formatBRL(panelSummary.economiaMensalGlobalRS)}
+              </span>
+              <span className="text-[10px] font-mono text-emerald-400">
+                -{formatPercent(panelSummary.economiaGlobalPercentual)}
+              </span>
+            </div>
+          </div>
+        </div>
+      </motion.aside>
+
+      {/* Bottom Floating Horizontal Carousel of Bases (Hover or Click to glide camera) */}
+      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[96%] max-w-[1540px] pointer-events-none">
+        <div className="pointer-events-auto flex items-center gap-2.5 overflow-x-auto py-2 px-3 rounded-3xl bg-slate-950/60 backdrop-blur-2xl border border-white/10 shadow-2xl scrollbar-none">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedRecordId(null);
+              onSelectStateFilter('TODOS');
+              setAutoOrbit(true);
+            }}
+            className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs font-bold transition cursor-pointer ${
+              !selectedRecordId && selectedStateFilter === 'TODOS'
+                ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 shadow-lg shadow-cyan-500/25'
+                : 'bg-white/5 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <Compass className={`w-4 h-4 ${autoOrbit ? 'animate-spin' : ''}`} />
+            <span>Órbita Global ({records.length})</span>
+          </button>
+
+          <AnimatePresence>
+            {records.map((rec) => {
+              const isSelected = rec.id === selectedRecordId;
+              const is4x4 = rec.MODELO === '4x4';
+              return (
+                <motion.button
+                  key={rec.id}
+                  layout
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9 }}
+                  type="button"
+                  onMouseEnter={() => setHoveredRecordId(rec.id)}
+                  onMouseLeave={() => setHoveredRecordId(null)}
+                  onClick={() => flyToRecord(rec)}
+                  className={`shrink-0 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl border text-left transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-cyan-500/20 border-cyan-400 text-white scale-105 shadow-lg shadow-cyan-500/20'
+                      : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10 text-slate-200'
+                  }`}
+                >
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                      is4x4
+                        ? 'bg-amber-400 shadow-[0_0_8px_#f59e0b]'
+                        : 'bg-cyan-400 shadow-[0_0_8px_#06b6d4]'
                     }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-100 truncate">{rec.BASE}</div>
-                      <div className="text-[11px] text-slate-400 truncate">
-                        {rec.CIDADE}/{rec.ESTADO} • {rec.POLO_ENDERECO}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                  />
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-white whitespace-nowrap">
+                        {rec.BASE}
+                      </span>
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
                           is4x4
-                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                            : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+                            ? 'bg-amber-400/20 text-amber-300'
+                            : 'bg-cyan-400/20 text-cyan-300'
                         }`}
                       >
                         {rec.MODELO}
                       </span>
-                      <span className="text-xs font-bold tabular-nums text-emerald-400">
+                    </div>
+                    <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                      <span>
+                        {rec.CIDADE}/{rec.ESTADO}
+                      </span>
+                      <span>•</span>
+                      <span className="font-mono text-emerald-300 font-semibold">
                         {formatBRL(rec.totalMensalMelhor)}
                       </span>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                  </div>
+                </motion.button>
+              );
+            })}
+          </AnimatePresence>
         </div>
       </div>
     </div>

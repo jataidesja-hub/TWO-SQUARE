@@ -4,12 +4,9 @@ import {
   AlertTriangle,
   RefreshCw,
   Upload,
-  FileSpreadsheet,
-  ExternalLink,
 } from 'lucide-react';
 import {
   calculateFleetSummary,
-  DEFAULT_SHEET_CSV_URL,
   fetchFleetDataFromSheet,
   parseUploadedFileToFleet,
 } from './services/dataLoader';
@@ -79,7 +76,6 @@ export function App() {
     }
   };
 
-  // Distinct options for filter selects
   const estados = useMemo(
     () => Array.from(new Set(records.map((r) => r.ESTADO))).sort(),
     [records]
@@ -104,7 +100,6 @@ export function App() {
     return Array.from(new Set(sub.map((r) => r.BASE))).sort();
   }, [records, filters.estado, filters.poloEndereco]);
 
-  // Apply global persistent filters
   const filteredRecords = useMemo(() => {
     const q = filters.busca.trim().toLowerCase();
 
@@ -130,10 +125,8 @@ export function App() {
 
   const resetFilters = () => setFilters(INITIAL_FILTERS);
 
-  const sheetUrl = import.meta.env.VITE_SHEET_CSV_URL || DEFAULT_SHEET_CSV_URL;
-
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+    <div className="min-h-screen w-full bg-[#030712] text-slate-100 relative overflow-x-hidden">
       <GlobalHeader
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -151,144 +144,146 @@ export function App() {
         onUploadFile={handleManualFileUpload}
       />
 
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5">
-        {/* Error or Empty Warning Banner with Retry & Manual CSV/XLSX Upload */}
-        {(errorMessage || (!isLoading && records.length === 0)) && (
+      {/* Error or Empty Warning Floating Glass Modal */}
+      {(errorMessage || (!isLoading && records.length === 0)) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xl">
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-6 bg-rose-950/40 border border-rose-500/40 rounded-2xl p-6 shadow-2xl"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="max-w-lg w-full bg-slate-900/90 border border-rose-500/40 rounded-3xl p-6 shadow-2xl space-y-4"
           >
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="p-2.5 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/30 shrink-0">
-                  <AlertTriangle className="w-6 h-6" />
-                </div>
-                <div className="space-y-1">
-                  <h2 className="text-base font-bold text-white">
-                    Não foi possível carregar os dados diretamente da planilha Google Sheets
-                  </h2>
-                  <p className="text-xs text-rose-200/90">
-                    {errorMessage || 'A planilha retornou vazia.'}
-                  </p>
-                  <p className="text-xs text-slate-400">
-                    Verifique a conexão ou se a planilha está publicada/compartilhada, clique em{' '}
-                    <strong>Tentar Novamente</strong> ou carregue um arquivo <code>.csv</code> /{' '}
-                    <code>.xlsx</code> manualmente.
-                  </p>
-                </div>
+            <div className="flex items-start gap-3">
+              <div className="p-3 rounded-2xl bg-rose-500/20 text-rose-300 border border-rose-500/30 shrink-0">
+                <AlertTriangle className="w-6 h-6" />
               </div>
-
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <input
-                  ref={manualFileRef}
-                  type="file"
-                  accept=".csv,.xlsx,.xls"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      void handleManualFileUpload(file);
-                      e.target.value = '';
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => manualFileRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700 transition cursor-pointer"
-                >
-                  <Upload className="w-4 h-4 text-cyan-400" />
-                  <span>Carregar .CSV ou .XLSX</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={loadFromGoogleSheet}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-rose-500 hover:bg-rose-400 text-slate-950 transition cursor-pointer"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Tentar Novamente</span>
-                </button>
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-white">
+                  Conexão com a Planilha Google Sheets
+                </h2>
+                <p className="text-xs text-rose-200/90">
+                  {errorMessage || 'A planilha retornou vazia.'}
+                </p>
+                <p className="text-xs text-slate-400">
+                  Tente sincronizar novamente ou carregue um arquivo <code>.csv</code> /{' '}
+                  <code>.xlsx</code> manualmente.
+                </p>
               </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <input
+                ref={manualFileRef}
+                type="file"
+                accept=".csv,.xlsx,.xls"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    void handleManualFileUpload(file);
+                    e.target.value = '';
+                  }
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => manualFileRef.current?.click()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold bg-white/10 hover:bg-white/15 text-white transition cursor-pointer"
+              >
+                <Upload className="w-4 h-4 text-cyan-400" />
+                <span>Carregar .CSV / .XLSX</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={loadFromGoogleSheet}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold bg-cyan-400 hover:bg-cyan-300 text-slate-950 transition cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Tentar Novamente</span>
+              </button>
             </div>
           </motion.div>
-        )}
-
-        {/* Initial Loading Skeleton */}
-        {isLoading && records.length === 0 ? (
-          <div className="py-24 flex flex-col items-center justify-center text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center">
-              <RefreshCw className="w-6 h-6 text-cyan-400 animate-spin" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-white">
-                Sincronizando dados em tempo real com a planilha Google Sheets...
-              </h3>
-              <p className="text-xs text-slate-400">
-                Sanitizando coordenadas geográficas e calculando melhores cotações (LM 12m, Unidas 6m, Localiza 6m e Movida 6m)
-              </p>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Active Tab Content with Framer Motion transition */}
-        {records.length > 0 && (
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.22 }}
-            >
-              {activeTab === 'map' && (
-                <Map3DTab
-                  records={filteredRecords}
-                  summary={summary}
-                  selectedStateFilter={filters.estado}
-                  onSelectStateFilter={(uf) =>
-                    setFilters((prev) => ({ ...prev, estado: uf }))
-                  }
-                />
-              )}
-
-              {activeTab === 'scene3d' && (
-                <Scene3DTab records={filteredRecords} summary={summary} />
-              )}
-
-              {activeTab === 'quotes' && (
-                <QuotesComparisonTab records={filteredRecords} summary={summary} />
-              )}
-
-              {activeTab === 'bases' && (
-                <FleetByBaseTab records={filteredRecords} summary={summary} />
-              )}
-            </motion.div>
-          </AnimatePresence>
-        )}
-      </main>
-
-      {/* Footer */}
-      <footer className="border-t border-slate-900 bg-slate-950/90 py-4 px-6 text-xs text-slate-500">
-        <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-cyan-500" />
-            <span>
-              TWO SQUARE Dashboard • Dados sincronizados via Google Sheets CSV Export
-            </span>
-          </div>
-          <a
-            href={sheetUrl.replace('/export?format=csv&gid=0', '/edit?gid=0#gid=0')}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 transition"
-          >
-            <span>Abrir Planilha Original no Google Sheets</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
         </div>
-      </footer>
+      )}
+
+      {/* Initial Loading State */}
+      {isLoading && records.length === 0 ? (
+        <div className="h-screen w-screen flex flex-col items-center justify-center text-center space-y-4">
+          <div className="w-14 h-14 rounded-full bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center shadow-[0_0_40px_rgba(6,182,212,0.3)]">
+            <RefreshCw className="w-6 h-6 text-cyan-400 animate-spin" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-white">
+              Carregando Universo 3D TWO SQUARE...
+            </h3>
+            <p className="text-xs text-slate-400">
+              Sincronizando dados em tempo real da planilha Google Sheets
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Fluid Views */}
+      {records.length > 0 && (
+        <AnimatePresence mode="wait">
+          {activeTab === 'map' && (
+            <motion.div
+              key="map"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              <Map3DTab
+                records={filteredRecords}
+                summary={summary}
+                selectedStateFilter={filters.estado}
+                onSelectStateFilter={(uf) =>
+                  setFilters((prev) => ({ ...prev, estado: uf }))
+                }
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'scene3d' && (
+            <motion.div
+              key="scene3d"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              <Scene3DTab records={filteredRecords} summary={summary} />
+            </motion.div>
+          )}
+
+          {activeTab === 'quotes' && (
+            <motion.div
+              key="quotes"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.25 }}
+              className="max-w-[1540px] mx-auto px-4 sm:px-6 pt-32 pb-12"
+            >
+              <QuotesComparisonTab records={filteredRecords} summary={summary} />
+            </motion.div>
+          )}
+
+          {activeTab === 'bases' && (
+            <motion.div
+              key="bases"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.25 }}
+              className="max-w-[1540px] mx-auto px-4 sm:px-6 pt-32 pb-12"
+            >
+              <FleetByBaseTab records={filteredRecords} summary={summary} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
     </div>
   );
 }
