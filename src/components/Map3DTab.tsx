@@ -12,6 +12,8 @@ import {
   Compass,
   Satellite,
   Moon,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import type { FleetRecord, FleetSummaryTotals } from '../types/fleet';
 import { calculateFleetSummary, PROVIDER_LABELS } from '../services/dataLoader';
@@ -129,6 +131,12 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+  const isDraggingRef = useRef(false);
+  const dragStartXRef = useRef(0);
+  const dragScrollLeftRef = useRef(0);
+  const hasMovedDuringDragRef = useRef(false);
+
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [hoveredRecordId, setHoveredRecordId] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -596,9 +604,22 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
         </div>
       </motion.aside>
 
-      {/* Bottom Floating Horizontal Carousel of Bases */}
+      {/* Bottom Floating Horizontal Carousel of Bases (Click-and-Drag + Mouse Wheel + Smooth Arrows) */}
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[96%] max-w-[1540px] pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-2.5 overflow-x-auto py-2 px-3 rounded-3xl bg-slate-950/65 backdrop-blur-2xl border border-white/10 shadow-2xl scrollbar-none">
+        <div className="pointer-events-auto relative flex items-center gap-1.5 rounded-3xl bg-slate-950/75 backdrop-blur-2xl border border-white/10 shadow-2xl p-1.5">
+          {/* Left Glide Button */}
+          <button
+            type="button"
+            onClick={() => {
+              carouselRef.current?.scrollBy({ left: -420, behavior: 'smooth' });
+            }}
+            className="shrink-0 w-9 h-12 rounded-2xl bg-white/5 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 border border-white/10 flex items-center justify-center transition cursor-pointer"
+            title="Deslizar para a esquerda"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          {/* Global Orbit Pill */}
           <button
             type="button"
             onClick={() => {
@@ -606,7 +627,7 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
               onSelectStateFilter('TODOS');
               setAutoOrbit(true);
             }}
-            className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs font-bold transition cursor-pointer ${
+            className={`shrink-0 flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition cursor-pointer ${
               !selectedRecordId && selectedStateFilter === 'TODOS'
                 ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 shadow-lg shadow-cyan-500/25'
                 : 'bg-white/5 text-slate-300 hover:bg-white/10'
@@ -616,63 +637,123 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
             <span>Órbita Global ({records.length})</span>
           </button>
 
-          <AnimatePresence>
-            {records.map((rec) => {
-              const isSelected = rec.id === selectedRecordId;
-              const is4x4 = rec.MODELO === '4x4';
-              return (
-                <motion.button
-                  key={rec.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  type="button"
-                  onMouseEnter={() => setHoveredRecordId(rec.id)}
-                  onMouseLeave={() => setHoveredRecordId(null)}
-                  onClick={() => flyToRecord(rec)}
-                  className={`shrink-0 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl border text-left transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-cyan-500/20 border-cyan-400 text-white scale-105 shadow-lg shadow-cyan-500/20'
-                      : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10 text-slate-200'
-                  }`}
-                >
-                  <span
-                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                      is4x4
-                        ? 'bg-amber-400 shadow-[0_0_8px_#f59e0b]'
-                        : 'bg-cyan-400 shadow-[0_0_8px_#06b6d4]'
+          {/* Draggable & Wheel-Scrollable Track */}
+          <div
+            ref={carouselRef}
+            onWheel={(e) => {
+              if (!carouselRef.current) return;
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                e.preventDefault();
+                carouselRef.current.scrollLeft += e.deltaY * 1.4;
+              }
+            }}
+            onMouseDown={(e) => {
+              if (!carouselRef.current) return;
+              isDraggingRef.current = true;
+              hasMovedDuringDragRef.current = false;
+              dragStartXRef.current = e.pageX - carouselRef.current.offsetLeft;
+              dragScrollLeftRef.current = carouselRef.current.scrollLeft;
+              carouselRef.current.style.cursor = 'grabbing';
+            }}
+            onMouseMove={(e) => {
+              if (!isDraggingRef.current || !carouselRef.current) return;
+              e.preventDefault();
+              const x = e.pageX - carouselRef.current.offsetLeft;
+              const walk = (x - dragStartXRef.current) * 1.6;
+              if (Math.abs(walk) > 6) {
+                hasMovedDuringDragRef.current = true;
+              }
+              carouselRef.current.scrollLeft = dragScrollLeftRef.current - walk;
+            }}
+            onMouseUp={() => {
+              isDraggingRef.current = false;
+              if (carouselRef.current) {
+                carouselRef.current.style.cursor = 'grab';
+              }
+            }}
+            onMouseLeave={() => {
+              isDraggingRef.current = false;
+              if (carouselRef.current) {
+                carouselRef.current.style.cursor = 'grab';
+              }
+            }}
+            className="flex-1 flex items-center gap-2.5 overflow-x-auto py-1 px-1 cursor-grab select-none"
+          >
+            <AnimatePresence>
+              {records.map((rec) => {
+                const isSelected = rec.id === selectedRecordId;
+                const is4x4 = rec.MODELO === '4x4';
+                return (
+                  <motion.button
+                    key={rec.id}
+                    layout
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                    type="button"
+                    onMouseEnter={() => {
+                      if (!isDraggingRef.current) setHoveredRecordId(rec.id);
+                    }}
+                    onMouseLeave={() => setHoveredRecordId(null)}
+                    onClick={() => {
+                      if (hasMovedDuringDragRef.current) return;
+                      flyToRecord(rec);
+                    }}
+                    className={`shrink-0 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-cyan-500/20 border-cyan-400 text-white scale-105 shadow-lg shadow-cyan-500/20'
+                        : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10 text-slate-200'
                     }`}
-                  />
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-white whitespace-nowrap">
-                        {rec.BASE}
-                      </span>
-                      <span
-                        className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
-                          is4x4
-                            ? 'bg-amber-400/20 text-amber-300'
-                            : 'bg-cyan-400/20 text-cyan-300'
-                        }`}
-                      >
-                        {rec.MODELO}
-                      </span>
+                  >
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                        is4x4
+                          ? 'bg-amber-400 shadow-[0_0_8px_#f59e0b]'
+                          : 'bg-cyan-400 shadow-[0_0_8px_#06b6d4]'
+                      }`}
+                    />
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-white whitespace-nowrap">
+                          {rec.BASE}
+                        </span>
+                        <span
+                          className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
+                            is4x4
+                              ? 'bg-amber-400/20 text-amber-300'
+                              : 'bg-cyan-400/20 text-cyan-300'
+                          }`}
+                        >
+                          {rec.MODELO}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                        <span>
+                          {rec.CIDADE}/{rec.ESTADO}
+                        </span>
+                        <span>•</span>
+                        <span className="font-mono text-emerald-300 font-semibold">
+                          {formatBRL(rec.totalMensalMelhor)}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                      <span>
-                        {rec.CIDADE}/{rec.ESTADO}
-                      </span>
-                      <span>•</span>
-                      <span className="font-mono text-emerald-300 font-semibold">
-                        {formatBRL(rec.totalMensalMelhor)}
-                      </span>
-                    </div>
-                  </div>
-                </motion.button>
-              );
-            })}
-          </AnimatePresence>
+                  </motion.button>
+                );
+              })}
+            </AnimatePresence>
+          </div>
+
+          {/* Right Glide Button */}
+          <button
+            type="button"
+            onClick={() => {
+              carouselRef.current?.scrollBy({ left: 420, behavior: 'smooth' });
+            }}
+            className="shrink-0 w-9 h-12 rounded-2xl bg-white/5 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 border border-white/10 flex items-center justify-center transition cursor-pointer"
+            title="Deslizar para a direita"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </div>
