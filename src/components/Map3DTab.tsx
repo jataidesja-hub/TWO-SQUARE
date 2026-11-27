@@ -382,7 +382,7 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
         initial={{ x: 60, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
         transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="fixed top-36 right-5 bottom-24 z-30 w-[360px] max-w-[92vw] flex flex-col gap-3 pointer-events-none"
+        className="fixed top-44 right-5 bottom-24 z-30 w-[360px] max-w-[92vw] flex flex-col gap-3 pointer-events-none"
       >
         <div className="pointer-events-auto flex-1 overflow-y-auto rounded-3xl bg-slate-950/70 backdrop-blur-2xl border border-white/10 p-5 shadow-[0_25px_70px_rgba(0,0,0,0.85)] space-y-4">
           {/* Dynamic Selection Header */}

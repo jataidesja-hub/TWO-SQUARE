@@ -63,9 +63,17 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
     { id: 'bases', label: 'Frota & Insights', icon: <Layers className="w-4 h-4" /> },
   ];
 
+  const isFullViewport3D = activeTab === 'map' || activeTab === 'scene3d';
+
   return (
-    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-40 w-[96%] max-w-[1540px] pointer-events-none">
-      <div className="flex flex-col gap-2.5">
+    <div
+      className={
+        isFullViewport3D
+          ? 'fixed top-4 left-1/2 -translate-x-1/2 z-40 w-[96%] max-w-[1540px] pointer-events-none'
+          : 'sticky top-0 z-40 w-full bg-[#030712]/85 backdrop-blur-2xl border-b border-white/5 pt-3 pb-3.5 px-4 sm:px-6'
+      }
+    >
+      <div className="max-w-[1540px] mx-auto flex flex-col gap-2.5">
         {/* Primary Floating Glass Capsule */}
         <motion.div
           initial={{ y: -30, opacity: 0 }}

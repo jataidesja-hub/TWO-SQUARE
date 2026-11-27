@@ -264,7 +264,7 @@ export function App() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
-              className="max-w-[1540px] mx-auto px-4 sm:px-6 pt-32 pb-12"
+              className="max-w-[1540px] mx-auto px-4 sm:px-6 pt-5 pb-12"
             >
               <QuotesComparisonTab records={filteredRecords} summary={summary} />
             </motion.div>
@@ -277,7 +277,7 @@ export function App() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
-              className="max-w-[1540px] mx-auto px-4 sm:px-6 pt-32 pb-12"
+              className="max-w-[1540px] mx-auto px-4 sm:px-6 pt-5 pb-12"
             >
               <FleetByBaseTab records={filteredRecords} summary={summary} />
             </motion.div>
