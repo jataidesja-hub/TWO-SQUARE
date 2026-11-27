@@ -10,6 +10,8 @@ import {
   Sparkles,
   X,
   Compass,
+  Satellite,
+  Moon,
 } from 'lucide-react';
 import type { FleetRecord, FleetSummaryTotals } from '../types/fleet';
 import { calculateFleetSummary, PROVIDER_LABELS } from '../services/dataLoader';
@@ -22,19 +24,39 @@ interface Map3DTabProps {
   onSelectStateFilter: (uf: string) => void;
 }
 
-// High-reliability inline raster dark style so the map ALWAYS opens immediately without external JSON CORS blocks
-const RELIABLE_DARK_STYLE: maplibregl.StyleSpecification = {
+type MapThemeMode = 'dark' | 'satellite';
+
+// 100% Free, Keyless, High-Availability Esri ArcGIS Dark + Hybrid Satellite Style (No Carto API Key watermark)
+const KEYLESS_SPATIAL_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   sources: {
-    'carto-dark': {
+    'esri-dark-base': {
       type: 'raster',
       tiles: [
-        'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-        'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-        'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
       ],
       tileSize: 256,
-      attribution: '© OpenStreetMap © CARTO',
+    },
+    'esri-dark-labels': {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      ],
+      tileSize: 256,
+    },
+    'esri-satellite': {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      ],
+      tileSize: 256,
+    },
+    'esri-sat-labels': {
+      type: 'raster',
+      tiles: [
+        'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      ],
+      tileSize: 256,
     },
   },
   layers: [
@@ -46,15 +68,53 @@ const RELIABLE_DARK_STYLE: maplibregl.StyleSpecification = {
       },
     },
     {
-      id: 'carto-dark-layer',
+      id: 'dark-base-layer',
       type: 'raster',
-      source: 'carto-dark',
+      source: 'esri-dark-base',
       minzoom: 0,
       maxzoom: 20,
       paint: {
-        'raster-fade-duration': 300,
+        'raster-fade-duration': 250,
+        'raster-contrast': 0.22,
+        'raster-brightness-max': 0.9,
+      },
+    },
+    {
+      id: 'dark-labels-layer',
+      type: 'raster',
+      source: 'esri-dark-labels',
+      minzoom: 0,
+      maxzoom: 20,
+      paint: {
+        'raster-fade-duration': 250,
+      },
+    },
+    {
+      id: 'satellite-base-layer',
+      type: 'raster',
+      source: 'esri-satellite',
+      minzoom: 0,
+      maxzoom: 20,
+      layout: {
+        visibility: 'none',
+      },
+      paint: {
+        'raster-fade-duration': 250,
+        'raster-contrast': 0.1,
         'raster-brightness-max': 0.92,
-        'raster-contrast': 0.15,
+      },
+    },
+    {
+      id: 'satellite-labels-layer',
+      type: 'raster',
+      source: 'esri-sat-labels',
+      minzoom: 0,
+      maxzoom: 20,
+      layout: {
+        visibility: 'none',
+      },
+      paint: {
+        'raster-fade-duration': 250,
       },
     },
   ],
@@ -73,6 +133,7 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
   const [hoveredRecordId, setHoveredRecordId] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [autoOrbit, setAutoOrbit] = useState(true);
+  const [mapTheme, setMapTheme] = useState<MapThemeMode>('dark');
 
   const activeRecord = useMemo(
     () => records.find((r) => r.id === (selectedRecordId ?? hoveredRecordId)) ?? null,
@@ -85,7 +146,7 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style: RELIABLE_DARK_STYLE,
+      style: KEYLESS_SPATIAL_STYLE,
       center: [-46.0, -13.0],
       zoom: 4.5,
       pitch: 48,
@@ -98,7 +159,6 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
       setTimeout(() => map.resize(), 150);
     });
 
-    // Pause auto-orbit when user interacts directly
     map.on('mousedown', () => setAutoOrbit(false));
     map.on('touchstart', () => setAutoOrbit(false));
     map.on('wheel', () => setAutoOrbit(false));
@@ -112,6 +172,26 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
       mapRef.current = null;
     };
   }, []);
+
+  // Switch between Dark Tático and Satélite 3D
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    const isSat = mapTheme === 'satellite';
+    if (map.getLayer('dark-base-layer')) {
+      map.setLayoutProperty('dark-base-layer', 'visibility', isSat ? 'none' : 'visible');
+    }
+    if (map.getLayer('dark-labels-layer')) {
+      map.setLayoutProperty('dark-labels-layer', 'visibility', isSat ? 'none' : 'visible');
+    }
+    if (map.getLayer('satellite-base-layer')) {
+      map.setLayoutProperty('satellite-base-layer', 'visibility', isSat ? 'visible' : 'none');
+    }
+    if (map.getLayer('satellite-labels-layer')) {
+      map.setLayoutProperty('satellite-labels-layer', 'visibility', isSat ? 'visible' : 'none');
+    }
+  }, [mapTheme, mapReady]);
 
   // Gentle cinematic camera rotation when idle
   useEffect(() => {
@@ -131,7 +211,7 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
     return () => cancelAnimationFrame(frameId);
   }, [mapReady, autoOrbit]);
 
-  // Draw glowing 3D corridor arcs & pulsing beacons for 4x4 and POLO
+  // Draw glowing 3D beacons for 4x4 and POLO
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -166,8 +246,8 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
           <!-- Floating Holographic Label -->
           <div class="mb-1 px-2.5 py-1 rounded-full backdrop-blur-xl border shadow-2xl flex items-center gap-1.5 transition-all ${
             is4x4
-              ? 'bg-amber-950/85 border-amber-400/70 text-amber-200 shadow-amber-500/20'
-              : 'bg-cyan-950/85 border-cyan-400/70 text-cyan-200 shadow-cyan-500/20'
+              ? 'bg-amber-950/90 border-amber-400/80 text-amber-200 shadow-amber-500/30'
+              : 'bg-cyan-950/90 border-cyan-400/80 text-cyan-200 shadow-cyan-500/30'
           }">
             <span class="w-2 h-2 rounded-full ${is4x4 ? 'bg-amber-400' : 'bg-cyan-400'}"></span>
             <span class="text-[10px] font-black tracking-wider">${rec.MODELO}</span>
@@ -200,7 +280,7 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
         setSelectedRecordId(rec.id);
         map.flyTo({
           center: [lng, lat],
-          zoom: 10.2,
+          zoom: 10.5,
           pitch: 58,
           bearing: 22,
           duration: 1600,
@@ -254,7 +334,7 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
     setSelectedRecordId(rec.id);
     mapRef.current?.flyTo({
       center: [rec.LONGITUDE, rec.LATITUDE],
-      zoom: 10.4,
+      zoom: 10.5,
       pitch: 58,
       bearing: 20,
       duration: 1500,
@@ -262,21 +342,49 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
+    <div className="relative w-screen h-screen overflow-hidden bg-[#030712] select-none">
       {/* Full-Viewport 3D MapLibre Canvas */}
       <div ref={mapContainerRef} className="absolute inset-0 w-full h-full" />
 
       {/* Subtle Ambient Vignette for Spatial Depth */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_45%,rgba(3,7,18,0.75)_100%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_50%,rgba(3,7,18,0.7)_100%)]" />
 
-      {/* Floating Right Spatial Telemetry HUD */}
+      {/* Floating Map Layer Pill (Dark Tático vs Satélite 3D) on Bottom-Left above carousel */}
+      <div className="fixed bottom-24 left-6 z-30 flex items-center gap-1.5 bg-slate-950/75 backdrop-blur-2xl p-1 rounded-full border border-white/10 shadow-2xl">
+        <button
+          type="button"
+          onClick={() => setMapTheme('dark')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+            mapTheme === 'dark'
+              ? 'bg-cyan-400 text-slate-950 shadow-md shadow-cyan-400/30'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <Moon className="w-3.5 h-3.5" />
+          <span>Dark 3D</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMapTheme('satellite')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+            mapTheme === 'satellite'
+              ? 'bg-emerald-400 text-slate-950 shadow-md shadow-emerald-400/30'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <Satellite className="w-3.5 h-3.5" />
+          <span>Satélite 3D</span>
+        </button>
+      </div>
+
+      {/* Floating Right Spatial Telemetry HUD (Positioned cleanly below header ribbon) */}
       <motion.aside
         initial={{ x: 60, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
         transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="fixed top-28 right-5 bottom-24 z-30 w-[370px] max-w-[92vw] flex flex-col gap-3 pointer-events-none"
+        className="fixed top-36 right-5 bottom-24 z-30 w-[360px] max-w-[92vw] flex flex-col gap-3 pointer-events-none"
       >
-        <div className="pointer-events-auto flex-1 overflow-y-auto rounded-3xl bg-slate-950/65 backdrop-blur-2xl border border-white/10 p-5 shadow-[0_25px_70px_rgba(0,0,0,0.85)] space-y-4">
+        <div className="pointer-events-auto flex-1 overflow-y-auto rounded-3xl bg-slate-950/70 backdrop-blur-2xl border border-white/10 p-5 shadow-[0_25px_70px_rgba(0,0,0,0.85)] space-y-4">
           {/* Dynamic Selection Header */}
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -488,9 +596,9 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
         </div>
       </motion.aside>
 
-      {/* Bottom Floating Horizontal Carousel of Bases (Hover or Click to glide camera) */}
+      {/* Bottom Floating Horizontal Carousel of Bases */}
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[96%] max-w-[1540px] pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-2.5 overflow-x-auto py-2 px-3 rounded-3xl bg-slate-950/60 backdrop-blur-2xl border border-white/10 shadow-2xl scrollbar-none">
+        <div className="pointer-events-auto flex items-center gap-2.5 overflow-x-auto py-2 px-3 rounded-3xl bg-slate-950/65 backdrop-blur-2xl border border-white/10 shadow-2xl scrollbar-none">
           <button
             type="button"
             onClick={() => {
