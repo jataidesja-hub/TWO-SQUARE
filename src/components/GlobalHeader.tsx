@@ -11,6 +11,7 @@ import {
   X,
   Sparkles,
   Truck,
+  Play,
 } from 'lucide-react';
 import type { FilterState, FleetSummaryTotals } from '../types/fleet';
 import type { DeliverySummary } from '../types/delivery';
@@ -34,6 +35,7 @@ interface GlobalHeaderProps {
   dataSourceLabel: string;
   onRefreshSheet: () => void;
   onUploadFile: (file: File) => void;
+  onReplayIntro?: () => void;
 }
 
 const TAB_HEADER_TITLES: Record<ActiveTab, string> = {
@@ -58,6 +60,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   isLoading,
   onRefreshSheet,
   onUploadFile,
+  onReplayIntro,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -218,6 +221,17 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
                 }
               }}
             />
+
+            {onReplayIntro && (
+              <button
+                type="button"
+                onClick={onReplayIntro}
+                title="Reproduzir vídeo de abertura"
+                className="p-2 rounded-full bg-white/5 hover:bg-cyan-500/20 text-cyan-300 hover:text-cyan-200 border border-white/10 transition cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5" />
+              </button>
+            )}
 
             <button
               type="button"

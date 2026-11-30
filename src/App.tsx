@@ -17,6 +17,7 @@ import {
 import type { FilterState, FleetRecord } from './types/fleet';
 import type { DeliveryRecord } from './types/delivery';
 import { GlobalHeader, type ActiveTab } from './components/GlobalHeader';
+import { IntroVideoSplash } from './components/IntroVideoSplash';
 import { Map3DTab } from './components/Map3DTab';
 import { DeliveryMapTab } from './components/DeliveryMapTab';
 import { Scene3DTab } from './components/Scene3DTab';
@@ -31,7 +32,16 @@ const INITIAL_FILTERS: FilterState = {
   busca: '',
 };
 
+const INTRO_SEEN_KEY = 'two_square_intro_seen_session';
+
 export function App() {
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(INTRO_SEEN_KEY) !== 'true';
+    } catch {
+      return true;
+    }
+  });
   const [records, setRecords] = useState<FleetRecord[]>([]);
   const [deliveryRecords, setDeliveryRecords] = useState<DeliveryRecord[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -143,8 +153,21 @@ export function App() {
 
   const resetFilters = () => setFilters(INITIAL_FILTERS);
 
+  const handleFinishIntro = useCallback(() => {
+    try {
+      sessionStorage.setItem(INTRO_SEEN_KEY, 'true');
+    } catch {
+      // ignore storage errors
+    }
+    setShowIntro(false);
+  }, []);
+
   return (
     <div className="min-h-screen w-full bg-[#030712] text-slate-100 relative overflow-x-hidden">
+      <AnimatePresence>
+        {showIntro && <IntroVideoSplash onFinish={handleFinishIntro} />}
+      </AnimatePresence>
+
       <GlobalHeader
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -161,6 +184,7 @@ export function App() {
         dataSourceLabel={dataSourceLabel}
         onRefreshSheet={loadFromGoogleSheet}
         onUploadFile={handleManualFileUpload}
+        onReplayIntro={() => setShowIntro(true)}
       />
 
       {/* Error or Empty Warning Floating Glass Modal */}
