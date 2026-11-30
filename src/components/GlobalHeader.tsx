@@ -14,12 +14,14 @@ import {
   Tv,
   Square,
   Settings,
+  Calendar,
 } from 'lucide-react';
 import type { FilterState, FleetSummaryTotals } from '../types/fleet';
 import type { DeliverySummary } from '../types/delivery';
+import type { CalendarSummary } from '../types/calendar';
 import { formatBRL, formatPercent } from '../utils/formatters';
 
-export type ActiveTab = 'map' | 'deliveries' | 'quotes' | 'bases';
+export type ActiveTab = 'map' | 'deliveries' | 'calendar' | 'quotes' | 'bases';
 
 interface GlobalHeaderProps {
   activeTab: ActiveTab;
@@ -32,6 +34,7 @@ interface GlobalHeaderProps {
   bases: string[];
   summary: FleetSummaryTotals;
   deliverySummary?: DeliverySummary;
+  calendarSummary?: CalendarSummary;
   isLoading: boolean;
   lastUpdated: Date | null;
   dataSourceLabel: string;
@@ -47,6 +50,7 @@ interface GlobalHeaderProps {
 const TAB_HEADER_TITLES: Record<ActiveTab, string> = {
   map: 'TWO SQUARE',
   deliveries: 'ENTREGA E STATUS FROTA LM',
+  calendar: 'CALENDÁRIO 3D & FERIADOS',
   quotes: 'COMPARATIVO & COTAÇÕES',
   bases: 'FROTA & INSIGHTS',
 };
@@ -62,6 +66,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   bases,
   summary,
   deliverySummary,
+  calendarSummary,
   isLoading,
   onRefreshSheet,
   onUploadFile,
@@ -83,6 +88,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   const tabs: Array<{ id: ActiveTab; label: string; icon: React.ReactNode }> = [
     { id: 'map', label: 'TWO SQUARE', icon: <Globe className="w-4 h-4" /> },
     { id: 'deliveries', label: 'Entrega e Status Frota LM', icon: <Truck className="w-4 h-4" /> },
+    { id: 'calendar', label: 'Calendário 3D', icon: <Calendar className="w-4 h-4" /> },
     { id: 'quotes', label: 'Comparativo & Cotações', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'bases', label: 'Frota & Insights', icon: <Layers className="w-4 h-4" /> },
   ];
@@ -162,7 +168,32 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
 
           {/* Live Telemetry Counters & Sync Trigger (Adapts to active tab) */}
           <div className="flex items-center gap-3 pr-1">
-            {activeTab === 'deliveries' && deliverySummary ? (
+            {activeTab === 'calendar' && calendarSummary ? (
+              <div className="hidden xl:flex items-center gap-3 text-xs bg-white/[0.03] px-3.5 py-1.5 rounded-full border border-white/5">
+                <span className="flex items-center gap-1.5">
+                  <span className="text-slate-400">Eventos:</span>
+                  <strong className="text-white tabular-nums">
+                    {calendarSummary.totalEvents}
+                  </strong>
+                </span>
+                <span className="text-white/10">•</span>
+                <span className="flex items-center gap-1 text-cyan-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                  <span className="tabular-nums font-bold">
+                    {calendarSummary.daysWithEvents}
+                  </span>
+                  <span className="text-[10px] opacity-80">Dias Preenchidos</span>
+                </span>
+                <span className="text-white/10">•</span>
+                <span className="flex items-center gap-1 text-rose-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                  <span className="tabular-nums font-bold">
+                    {calendarSummary.totalHolidaysInMonths}
+                  </span>
+                  <span className="text-[10px] opacity-80">Feriados Nacionais</span>
+                </span>
+              </div>
+            ) : activeTab === 'deliveries' && deliverySummary ? (
               <div className="hidden xl:flex items-center gap-3 text-xs bg-white/[0.03] px-3.5 py-1.5 rounded-full border border-white/5">
                 <span className="flex items-center gap-1.5">
                   <span className="text-slate-400">Frota LM:</span>
@@ -319,7 +350,9 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
               value={filters.busca}
               onChange={(e) => setFilters((prev) => ({ ...prev, busca: e.target.value }))}
               placeholder={
-                activeTab === 'deliveries'
+                activeTab === 'calendar'
+                  ? 'Pesquisar evento no calendário (Pedágio, Unidas, Localiza, Feriado...)'
+                  : activeTab === 'deliveries'
                   ? 'Pesquisar placa, chassi, cidade, modelo ou status...'
                   : 'Pesquisar cidade, subestação, polo ou UF...'
               }
@@ -328,43 +361,45 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
           </div>
 
           {/* Interactive UF Pills */}
-          <div className="flex items-center gap-1 overflow-x-auto py-0.5">
-            <button
-              type="button"
-              onClick={() => setFilters((prev) => ({ ...prev, estado: 'TODOS' }))}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
-                filters.estado === 'TODOS'
-                  ? 'bg-white text-slate-950 shadow-sm'
-                  : 'text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              Brasil
-            </button>
-            {estados.map((uf) => {
-              const active = filters.estado === uf;
-              return (
-                <button
-                  key={uf}
-                  type="button"
-                  onClick={() =>
-                    setFilters((prev) => ({
-                      ...prev,
-                      estado: prev.estado === uf ? 'TODOS' : uf,
-                    }))
-                  }
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                    active
-                      ? 'bg-cyan-400 text-slate-950 shadow-md shadow-cyan-400/30'
-                      : 'text-slate-300 hover:bg-white/10'
-                  }`}
-                >
-                  {uf}
-                </button>
-              );
-            })}
-          </div>
+          {activeTab !== 'calendar' && (
+            <div className="flex items-center gap-1 overflow-x-auto py-0.5">
+              <button
+                type="button"
+                onClick={() => setFilters((prev) => ({ ...prev, estado: 'TODOS' }))}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+                  filters.estado === 'TODOS'
+                    ? 'bg-white text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                Brasil
+              </button>
+              {estados.map((uf) => {
+                const active = filters.estado === uf;
+                return (
+                  <button
+                    key={uf}
+                    type="button"
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        estado: prev.estado === uf ? 'TODOS' : uf,
+                      }))
+                    }
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                      active
+                        ? 'bg-cyan-400 text-slate-950 shadow-md shadow-cyan-400/30'
+                        : 'text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {uf}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-          {activeTab !== 'deliveries' && (
+          {activeTab !== 'deliveries' && activeTab !== 'calendar' && (
             <>
               <div className="h-4 w-px bg-white/10 hidden md:block" />
 

@@ -15,6 +15,7 @@ import {
   Truck,
   BarChart3,
   Layers,
+  Calendar,
 } from 'lucide-react';
 import type { ActiveTab } from './GlobalHeader';
 
@@ -42,6 +43,7 @@ export const DEFAULT_PRESENTATION_CONFIG: PresentationConfig = {
   slides: [
     { id: 'map', enabled: true, customDurationSec: 20 },
     { id: 'deliveries', enabled: true, customDurationSec: 20 },
+    { id: 'calendar', enabled: true, customDurationSec: 20 },
     { id: 'quotes', enabled: true, customDurationSec: 20 },
     { id: 'bases', enabled: true, customDurationSec: 20 },
   ],
@@ -62,6 +64,12 @@ export const SLIDE_META: Record<
     subtitle: 'Mapa 3D de Entregas por Cidade & Status Coloridos',
     icon: <Truck className="w-4 h-4 text-emerald-400" />,
     badgeColor: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  },
+  calendar: {
+    title: 'Calendário 3D & Feriados',
+    subtitle: 'Calendário Mensal 3D da Página3 + Feriados Nacionais',
+    icon: <Calendar className="w-4 h-4 text-rose-400" />,
+    badgeColor: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
   },
   quotes: {
     title: 'Comparativo & Cotações',

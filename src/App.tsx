@@ -14,8 +14,13 @@ import {
   calculateDeliverySummary,
   fetchDeliveryDataFromSheet,
 } from './services/deliveryLoader';
+import {
+  calculateCalendarSummary,
+  fetchCalendarDataFromSheet,
+} from './services/calendarLoader';
 import type { FilterState, FleetRecord } from './types/fleet';
 import type { DeliveryRecord } from './types/delivery';
+import type { CalendarMonthGroup } from './types/calendar';
 import { GlobalHeader, type ActiveTab } from './components/GlobalHeader';
 import { IntroVideoSplash } from './components/IntroVideoSplash';
 import {
@@ -25,6 +30,7 @@ import {
 } from './components/PresentationSettingsModal';
 import { Map3DTab } from './components/Map3DTab';
 import { DeliveryMapTab } from './components/DeliveryMapTab';
+import { Calendar3DTab } from './components/Calendar3DTab';
 import { QuotesComparisonTab } from './components/QuotesComparisonTab';
 import { FleetByBaseTab } from './components/FleetByBaseTab';
 
@@ -37,7 +43,7 @@ const INITIAL_FILTERS: FilterState = {
 };
 
 const INTRO_SEEN_KEY = 'two_square_intro_seen_session';
-const PRESENTATION_CONFIG_STORAGE_KEY = 'two_square_presentation_config_v1';
+const PRESENTATION_CONFIG_STORAGE_KEY = 'two_square_presentation_config_v2';
 
 function loadSavedPresentationConfig(): PresentationConfig {
   try {
@@ -73,6 +79,7 @@ export function App() {
   const [presentationRemainingSec, setPresentationRemainingSec] = useState<number>(20);
   const [records, setRecords] = useState<FleetRecord[]>([]);
   const [deliveryRecords, setDeliveryRecords] = useState<DeliveryRecord[]>([]);
+  const [calendarMonths, setCalendarMonths] = useState<CalendarMonthGroup[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -86,12 +93,14 @@ export function App() {
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const [fleetData, deliveriesData] = await Promise.all([
+      const [fleetData, deliveriesData, calendarData] = await Promise.all([
         fetchFleetDataFromSheet(),
         fetchDeliveryDataFromSheet().catch(() => [] as DeliveryRecord[]),
+        fetchCalendarDataFromSheet().catch(() => [] as CalendarMonthGroup[]),
       ]);
       setRecords(fleetData);
       setDeliveryRecords(deliveriesData);
+      setCalendarMonths(calendarData);
       setLastUpdated(new Date());
       setDataSourceLabel('Google Sheets Ao Vivo');
     } catch (err) {
@@ -178,6 +187,11 @@ export function App() {
   const deliverySummary = useMemo(
     () => calculateDeliverySummary(deliveryRecords),
     [deliveryRecords]
+  );
+
+  const calendarSummary = useMemo(
+    () => calculateCalendarSummary(calendarMonths),
+    [calendarMonths]
   );
 
   const resetFilters = () => setFilters(INITIAL_FILTERS);
@@ -336,6 +350,7 @@ export function App() {
         bases={bases}
         summary={summary}
         deliverySummary={deliverySummary}
+        calendarSummary={calendarSummary}
         isLoading={isLoading}
         lastUpdated={lastUpdated}
         dataSourceLabel={dataSourceLabel}
@@ -481,6 +496,22 @@ export function App() {
                 onSelectStateFilter={(uf) =>
                   setFilters((prev) => ({ ...prev, estado: uf }))
                 }
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'calendar' && (
+            <motion.div
+              key="calendar"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.25 }}
+              className="max-w-[1540px] mx-auto px-4 sm:px-6 pt-5 pb-12"
+            >
+              <Calendar3DTab
+                months={calendarMonths}
+                globalSearch={filters.busca}
               />
             </motion.div>
           )}
