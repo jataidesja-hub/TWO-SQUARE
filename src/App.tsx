@@ -10,7 +10,10 @@ import {
   fetchFleetDataFromSheet,
   parseUploadedFileToFleet,
 } from './services/dataLoader';
-import { fetchDeliveryDataFromSheet } from './services/deliveryLoader';
+import {
+  calculateDeliverySummary,
+  fetchDeliveryDataFromSheet,
+} from './services/deliveryLoader';
 import type { FilterState, FleetRecord } from './types/fleet';
 import type { DeliveryRecord } from './types/delivery';
 import { GlobalHeader, type ActiveTab } from './components/GlobalHeader';
@@ -133,6 +136,11 @@ export function App() {
     [filteredRecords]
   );
 
+  const deliverySummary = useMemo(
+    () => calculateDeliverySummary(deliveryRecords),
+    [deliveryRecords]
+  );
+
   const resetFilters = () => setFilters(INITIAL_FILTERS);
 
   return (
@@ -147,6 +155,7 @@ export function App() {
         polos={polos}
         bases={bases}
         summary={summary}
+        deliverySummary={deliverySummary}
         isLoading={isLoading}
         lastUpdated={lastUpdated}
         dataSourceLabel={dataSourceLabel}

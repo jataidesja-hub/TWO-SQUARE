@@ -13,7 +13,8 @@ import {
   Truck,
 } from 'lucide-react';
 import type { FilterState, FleetSummaryTotals } from '../types/fleet';
-import { formatBRL } from '../utils/formatters';
+import type { DeliverySummary } from '../types/delivery';
+import { formatBRL, formatPercent } from '../utils/formatters';
 
 export type ActiveTab = 'map' | 'deliveries' | 'scene3d' | 'quotes' | 'bases';
 
@@ -27,12 +28,21 @@ interface GlobalHeaderProps {
   polos: string[];
   bases: string[];
   summary: FleetSummaryTotals;
+  deliverySummary?: DeliverySummary;
   isLoading: boolean;
   lastUpdated: Date | null;
   dataSourceLabel: string;
   onRefreshSheet: () => void;
   onUploadFile: (file: File) => void;
 }
+
+const TAB_HEADER_TITLES: Record<ActiveTab, string> = {
+  map: 'TWO SQUARE',
+  deliveries: 'ENTREGA E STATUS FROTA LM',
+  scene3d: 'COLUNAS 3D',
+  quotes: 'COMPARATIVO & COTAÇÕES',
+  bases: 'FROTA & INSIGHTS',
+};
 
 export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   activeTab,
@@ -44,6 +54,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   polos,
   bases,
   summary,
+  deliverySummary,
   isLoading,
   onRefreshSheet,
   onUploadFile,
@@ -58,7 +69,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
     filters.busca.trim() !== '';
 
   const tabs: Array<{ id: ActiveTab; label: string; icon: React.ReactNode }> = [
-    { id: 'map', label: 'Universo 3D & Mapa', icon: <Globe className="w-4 h-4" /> },
+    { id: 'map', label: 'TWO SQUARE', icon: <Globe className="w-4 h-4" /> },
     { id: 'deliveries', label: 'Entrega e Status Frota LM', icon: <Truck className="w-4 h-4" /> },
     { id: 'scene3d', label: 'Colunas 3D', icon: <Box className="w-4 h-4" /> },
     { id: 'quotes', label: 'Comparativo & Cotações', icon: <BarChart3 className="w-4 h-4" /> },
@@ -67,6 +78,8 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
 
   const isFullViewport3D =
     activeTab === 'map' || activeTab === 'deliveries' || activeTab === 'scene3d';
+
+  const dynamicBrandTitle = TAB_HEADER_TITLES[activeTab];
 
   return (
     <div
@@ -84,7 +97,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
           transition={{ duration: 0.45, ease: 'easeOut' }}
           className="pointer-events-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-full bg-slate-950/65 backdrop-blur-2xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.75)]"
         >
-          {/* Brand Identity */}
+          {/* Dynamic Brand Identity that changes together with the active tab */}
           <div className="flex items-center gap-3 pl-1">
             <div className="relative flex items-center justify-center w-9 h-9 rounded-full bg-gradient-to-tr from-cyan-500 via-blue-500 to-indigo-600 shadow-lg shadow-cyan-500/30">
               <Sparkles className="w-4 h-4 text-white" />
@@ -92,9 +105,15 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-sm font-black tracking-wider bg-gradient-to-r from-white via-cyan-200 to-blue-300 bg-clip-text text-transparent">
-                  TWO SQUARE
-                </span>
+                <motion.span
+                  key={dynamicBrandTitle}
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="text-sm font-black tracking-wider bg-gradient-to-r from-white via-cyan-200 to-blue-300 bg-clip-text text-transparent uppercase"
+                >
+                  {dynamicBrandTitle}
+                </motion.span>
                 <span className="hidden sm:inline-block text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
                   Live Sheet
                 </span>
@@ -131,30 +150,60 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
             })}
           </div>
 
-          {/* Live Telemetry Counters & Sync Trigger */}
+          {/* Live Telemetry Counters & Sync Trigger (Adapts to active tab) */}
           <div className="flex items-center gap-3 pr-1">
-            <div className="hidden xl:flex items-center gap-3 text-xs bg-white/[0.03] px-3.5 py-1.5 rounded-full border border-white/5">
-              <span className="flex items-center gap-1.5">
-                <span className="text-slate-400">Frota:</span>
-                <strong className="text-white tabular-nums">{summary.totalCarros}</strong>
-              </span>
-              <span className="text-white/10">•</span>
-              <span className="flex items-center gap-1 text-amber-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                <span className="tabular-nums font-bold">{summary.total4x4}</span>
-                <span className="text-[10px] opacity-80">4x4</span>
-              </span>
-              <span className="flex items-center gap-1 text-cyan-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-                <span className="tabular-nums font-bold">{summary.totalPolo}</span>
-                <span className="text-[10px] opacity-80">POLO</span>
-              </span>
-              <span className="text-white/10">•</span>
-              <span className="text-emerald-300 font-bold tabular-nums">
-                {formatBRL(summary.melhorValorMensalGlobal)}
-                <span className="text-[10px] text-slate-400 font-normal ml-1">/mês</span>
-              </span>
-            </div>
+            {activeTab === 'deliveries' && deliverySummary ? (
+              <div className="hidden xl:flex items-center gap-3 text-xs bg-white/[0.03] px-3.5 py-1.5 rounded-full border border-white/5">
+                <span className="flex items-center gap-1.5">
+                  <span className="text-slate-400">Frota LM:</span>
+                  <strong className="text-white tabular-nums">
+                    {deliverySummary.totalVeiculos}
+                  </strong>
+                </span>
+                <span className="text-white/10">•</span>
+                <span className="flex items-center gap-1 text-emerald-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <span className="tabular-nums font-bold">
+                    {deliverySummary.totalEntregues}
+                  </span>
+                  <span className="text-[10px] opacity-80">Entregues</span>
+                </span>
+                <span className="flex items-center gap-1 text-amber-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                  <span className="tabular-nums font-bold">
+                    {deliverySummary.totalEmProcesso}
+                  </span>
+                  <span className="text-[10px] opacity-80">Em Processo</span>
+                </span>
+                <span className="text-white/10">•</span>
+                <span className="text-cyan-300 font-bold tabular-nums">
+                  {formatPercent(deliverySummary.pctConcluido)} concluído
+                </span>
+              </div>
+            ) : (
+              <div className="hidden xl:flex items-center gap-3 text-xs bg-white/[0.03] px-3.5 py-1.5 rounded-full border border-white/5">
+                <span className="flex items-center gap-1.5">
+                  <span className="text-slate-400">Frota:</span>
+                  <strong className="text-white tabular-nums">{summary.totalCarros}</strong>
+                </span>
+                <span className="text-white/10">•</span>
+                <span className="flex items-center gap-1 text-amber-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                  <span className="tabular-nums font-bold">{summary.total4x4}</span>
+                  <span className="text-[10px] opacity-80">4x4</span>
+                </span>
+                <span className="flex items-center gap-1 text-cyan-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                  <span className="tabular-nums font-bold">{summary.totalPolo}</span>
+                  <span className="text-[10px] opacity-80">POLO</span>
+                </span>
+                <span className="text-white/10">•</span>
+                <span className="text-emerald-300 font-bold tabular-nums">
+                  {formatBRL(summary.melhorValorMensalGlobal)}
+                  <span className="text-[10px] text-slate-400 font-normal ml-1">/mês</span>
+                </span>
+              </div>
+            )}
 
             <input
               ref={fileInputRef}
@@ -206,12 +255,16 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
               type="text"
               value={filters.busca}
               onChange={(e) => setFilters((prev) => ({ ...prev, busca: e.target.value }))}
-              placeholder="Pesquisar cidade, subestação, polo ou UF..."
+              placeholder={
+                activeTab === 'deliveries'
+                  ? 'Pesquisar placa, chassi, cidade, modelo ou status...'
+                  : 'Pesquisar cidade, subestação, polo ou UF...'
+              }
               className="w-full pl-8 pr-3 py-1 rounded-full bg-transparent text-xs text-white placeholder:text-slate-400 focus:outline-none"
             />
           </div>
 
-          {/* Interactive UF Pills (No heavy boxes) */}
+          {/* Interactive UF Pills */}
           <div className="flex items-center gap-1 overflow-x-auto py-0.5">
             <button
               type="button"
@@ -248,65 +301,71 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
             })}
           </div>
 
-          <div className="h-4 w-px bg-white/10 hidden md:block" />
+          {activeTab !== 'deliveries' && (
+            <>
+              <div className="h-4 w-px bg-white/10 hidden md:block" />
 
-          {/* Minimalist Polo & Base Selectors */}
-          <div className="flex items-center gap-1.5">
-            <select
-              value={filters.poloEndereco}
-              onChange={(e) => setFilters((prev) => ({ ...prev, poloEndereco: e.target.value }))}
-              className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-slate-200 focus:outline-none cursor-pointer max-w-[165px] truncate"
-            >
-              <option value="TODOS" className="bg-slate-950">
-                Polo: Todos ({polos.length})
-              </option>
-              {polos.map((p) => (
-                <option key={p} value={p} className="bg-slate-950">
-                  {p}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={filters.base}
-              onChange={(e) => setFilters((prev) => ({ ...prev, base: e.target.value }))}
-              className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-slate-200 focus:outline-none cursor-pointer max-w-[165px] truncate"
-            >
-              <option value="TODOS" className="bg-slate-950">
-                Base: Todas ({bases.length})
-              </option>
-              {bases.map((b) => (
-                <option key={b} value={b} className="bg-slate-950">
-                  {b}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Fluid Model Toggle Pills: Todos / 4x4 / POLO */}
-          <div className="flex items-center gap-1 bg-white/5 p-0.5 rounded-full border border-white/10">
-            {(['TODOS', '4x4', 'POLO'] as const).map((mod) => {
-              const active = filters.modelo === mod;
-              return (
-                <button
-                  key={mod}
-                  type="button"
-                  onClick={() => setFilters((prev) => ({ ...prev, modelo: mod }))}
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                    active
-                      ? mod === '4x4'
-                        ? 'bg-amber-400 text-slate-950 shadow-sm shadow-amber-400/40'
-                        : mod === 'POLO'
-                        ? 'bg-cyan-400 text-slate-950 shadow-sm shadow-cyan-400/40'
-                        : 'bg-white text-slate-950'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
+              {/* Minimalist Polo & Base Selectors */}
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={filters.poloEndereco}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, poloEndereco: e.target.value }))
+                  }
+                  className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-slate-200 focus:outline-none cursor-pointer max-w-[165px] truncate"
                 >
-                  {mod === 'TODOS' ? 'Todos' : mod}
-                </button>
-              );
-            })}
-          </div>
+                  <option value="TODOS" className="bg-slate-950">
+                    Polo: Todos ({polos.length})
+                  </option>
+                  {polos.map((p) => (
+                    <option key={p} value={p} className="bg-slate-950">
+                      {p}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={filters.base}
+                  onChange={(e) => setFilters((prev) => ({ ...prev, base: e.target.value }))}
+                  className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-slate-200 focus:outline-none cursor-pointer max-w-[165px] truncate"
+                >
+                  <option value="TODOS" className="bg-slate-950">
+                    Base: Todas ({bases.length})
+                  </option>
+                  {bases.map((b) => (
+                    <option key={b} value={b} className="bg-slate-950">
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Fluid Model Toggle Pills: Todos / 4x4 / POLO */}
+              <div className="flex items-center gap-1 bg-white/5 p-0.5 rounded-full border border-white/10">
+                {(['TODOS', '4x4', 'POLO'] as const).map((mod) => {
+                  const active = filters.modelo === mod;
+                  return (
+                    <button
+                      key={mod}
+                      type="button"
+                      onClick={() => setFilters((prev) => ({ ...prev, modelo: mod }))}
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                        active
+                          ? mod === '4x4'
+                            ? 'bg-amber-400 text-slate-950 shadow-sm shadow-amber-400/40'
+                            : mod === 'POLO'
+                            ? 'bg-cyan-400 text-slate-950 shadow-sm shadow-cyan-400/40'
+                            : 'bg-white text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {mod === 'TODOS' ? 'Todos' : mod}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
           {hasActiveFilters && (
             <button
