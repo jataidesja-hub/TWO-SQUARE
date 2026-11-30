@@ -11,6 +11,8 @@ import {
   Sparkles,
   Truck,
   Play,
+  Tv,
+  Square,
 } from 'lucide-react';
 import type { FilterState, FleetSummaryTotals } from '../types/fleet';
 import type { DeliverySummary } from '../types/delivery';
@@ -35,6 +37,9 @@ interface GlobalHeaderProps {
   onRefreshSheet: () => void;
   onUploadFile: (file: File) => void;
   onReplayIntro?: () => void;
+  isPresentationMode?: boolean;
+  presentationRemainingSec?: number;
+  onTogglePresentation?: () => void;
 }
 
 const TAB_HEADER_TITLES: Record<ActiveTab, string> = {
@@ -59,6 +64,9 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   onRefreshSheet,
   onUploadFile,
   onReplayIntro,
+  isPresentationMode = false,
+  presentationRemainingSec = 20,
+  onTogglePresentation,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -217,6 +225,35 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
                 }
               }}
             />
+
+            {onTogglePresentation && (
+              <button
+                type="button"
+                onClick={onTogglePresentation}
+                title={
+                  isPresentationMode
+                    ? 'Sair do Modo Apresentação (ESC)'
+                    : 'Iniciar Modo Apresentação (Tela Cheia • Troca a cada 20s + Vídeo)'
+                }
+                className={`relative overflow-hidden flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  isPresentationMode
+                    ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/60 shadow-[0_0_20px_rgba(16,185,129,0.35)]'
+                    : 'bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 border-purple-400/35'
+                }`}
+              >
+                {isPresentationMode ? (
+                  <>
+                    <Square className="w-3 h-3 fill-emerald-300 text-emerald-300 animate-pulse" />
+                    <span>Apresentação • {presentationRemainingSec}s</span>
+                  </>
+                ) : (
+                  <>
+                    <Tv className="w-3.5 h-3.5 text-purple-300" />
+                    <span className="hidden sm:inline">Modo Apresentação</span>
+                  </>
+                )}
+              </button>
+            )}
 
             {onReplayIntro && (
               <button

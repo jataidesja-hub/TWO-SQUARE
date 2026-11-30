@@ -32,6 +32,8 @@ const INITIAL_FILTERS: FilterState = {
 };
 
 const INTRO_SEEN_KEY = 'two_square_intro_seen_session';
+const PRESENTATION_TABS: ActiveTab[] = ['map', 'deliveries', 'quotes', 'bases'];
+const PRESENTATION_INTERVAL_SEC = 20;
 
 export function App() {
   const [showIntro, setShowIntro] = useState<boolean>(() => {
@@ -41,6 +43,10 @@ export function App() {
       return true;
     }
   });
+  const [isPresentationMode, setIsPresentationMode] = useState<boolean>(false);
+  const [presentationRemainingSec, setPresentationRemainingSec] = useState<number>(
+    PRESENTATION_INTERVAL_SEC
+  );
   const [records, setRecords] = useState<FleetRecord[]>([]);
   const [deliveryRecords, setDeliveryRecords] = useState<DeliveryRecord[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -159,7 +165,66 @@ export function App() {
       // ignore storage errors
     }
     setShowIntro(false);
+    setPresentationRemainingSec(PRESENTATION_INTERVAL_SEC);
   }, []);
+
+  const togglePresentationMode = useCallback(() => {
+    setIsPresentationMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setPresentationRemainingSec(PRESENTATION_INTERVAL_SEC);
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {
+            // ignore if fullscreen is blocked
+          });
+        }
+      } else if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {
+          // ignore
+        });
+      }
+      return next;
+    });
+  }, []);
+
+  // Sync presentation mode if user exits fullscreen with ESC
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement && isPresentationMode) {
+        setIsPresentationMode(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, [isPresentationMode]);
+
+  // 20-second rotation timer across all 4 tabs + replay intro video after the last tab
+  useEffect(() => {
+    if (!isPresentationMode || showIntro) return;
+
+    const timer = window.setInterval(() => {
+      setPresentationRemainingSec((prev) => {
+        if (prev > 1) {
+          return prev - 1;
+        }
+
+        // Advance to next tab or replay intro video after completing all tabs
+        setActiveTab((currentTab) => {
+          const currentIndex = PRESENTATION_TABS.indexOf(currentTab);
+          if (currentIndex === -1 || currentIndex === PRESENTATION_TABS.length - 1) {
+            // Completed all 4 tabs -> play intro video again and reset back to first tab ('map')
+            setShowIntro(true);
+            return PRESENTATION_TABS[0];
+          }
+          return PRESENTATION_TABS[currentIndex + 1];
+        });
+
+        return PRESENTATION_INTERVAL_SEC;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [isPresentationMode, showIntro]);
 
   return (
     <div className="min-h-screen w-full bg-[#030712] text-slate-100 relative overflow-x-hidden">
@@ -169,7 +234,10 @@ export function App() {
 
       <GlobalHeader
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={(tab) => {
+          setActiveTab(tab);
+          setPresentationRemainingSec(PRESENTATION_INTERVAL_SEC);
+        }}
         filters={filters}
         setFilters={setFilters}
         resetFilters={resetFilters}
@@ -184,7 +252,27 @@ export function App() {
         onRefreshSheet={loadFromGoogleSheet}
         onUploadFile={handleManualFileUpload}
         onReplayIntro={() => setShowIntro(true)}
+        isPresentationMode={isPresentationMode}
+        presentationRemainingSec={presentationRemainingSec}
+        onTogglePresentation={togglePresentationMode}
       />
+
+      {/* Top Progress Bar during Presentation Mode */}
+      {isPresentationMode && !showIntro && (
+        <div className="fixed top-0 left-0 right-0 z-50 h-1 bg-slate-900/80 overflow-hidden pointer-events-none">
+          <motion.div
+            key={`${activeTab}-${presentationRemainingSec}`}
+            initial={{
+              width: `${((PRESENTATION_INTERVAL_SEC - presentationRemainingSec) / PRESENTATION_INTERVAL_SEC) * 100}%`,
+            }}
+            animate={{
+              width: `${((PRESENTATION_INTERVAL_SEC - presentationRemainingSec + 1) / PRESENTATION_INTERVAL_SEC) * 100}%`,
+            }}
+            transition={{ duration: 1, ease: 'linear' }}
+            className="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 shadow-[0_0_12px_#10b981]"
+          />
+        </div>
+      )}
 
       {/* Error or Empty Warning Floating Glass Modal */}
       {(errorMessage || (!isLoading && records.length === 0)) && (
