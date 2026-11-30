@@ -85,6 +85,7 @@ const KEYLESS_SPATIAL_STYLE: maplibregl.StyleSpecification = {
       source: 'esri-dark-base',
       minzoom: 0,
       maxzoom: 20,
+      layout: { visibility: 'none' },
       paint: {
         'raster-fade-duration': 250,
         'raster-contrast': 0.22,
@@ -97,6 +98,7 @@ const KEYLESS_SPATIAL_STYLE: maplibregl.StyleSpecification = {
       source: 'esri-dark-labels',
       minzoom: 0,
       maxzoom: 20,
+      layout: { visibility: 'none' },
       paint: { 'raster-fade-duration': 250 },
     },
     {
@@ -105,7 +107,7 @@ const KEYLESS_SPATIAL_STYLE: maplibregl.StyleSpecification = {
       source: 'esri-satellite',
       minzoom: 0,
       maxzoom: 20,
-      layout: { visibility: 'none' },
+      layout: { visibility: 'visible' },
       paint: {
         'raster-fade-duration': 250,
         'raster-contrast': 0.1,
@@ -118,7 +120,7 @@ const KEYLESS_SPATIAL_STYLE: maplibregl.StyleSpecification = {
       source: 'esri-sat-labels',
       minzoom: 0,
       maxzoom: 20,
-      layout: { visibility: 'none' },
+      layout: { visibility: 'visible' },
       paint: { 'raster-fade-duration': 250 },
     },
   ],
@@ -147,7 +149,7 @@ export const DeliveryMapTab: React.FC<DeliveryMapTabProps> = ({
   const [plateSearch, setPlateSearch] = useState('');
   const [mapReady, setMapReady] = useState(false);
   const [autoOrbit, setAutoOrbit] = useState(true);
-  const [mapTheme, setMapTheme] = useState<MapThemeMode>('dark');
+  const [mapTheme, setMapTheme] = useState<MapThemeMode>('satellite');
 
   // Filter delivery records by UF, Status category, Global search, and Plate/Chassi search
   const filteredDeliveries = useMemo(() => {

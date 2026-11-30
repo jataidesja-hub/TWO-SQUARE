@@ -4,7 +4,6 @@ import {
   RefreshCw,
   Search,
   Globe,
-  Box,
   BarChart3,
   Layers,
   Upload,
@@ -17,7 +16,7 @@ import type { FilterState, FleetSummaryTotals } from '../types/fleet';
 import type { DeliverySummary } from '../types/delivery';
 import { formatBRL, formatPercent } from '../utils/formatters';
 
-export type ActiveTab = 'map' | 'deliveries' | 'scene3d' | 'quotes' | 'bases';
+export type ActiveTab = 'map' | 'deliveries' | 'quotes' | 'bases';
 
 interface GlobalHeaderProps {
   activeTab: ActiveTab;
@@ -41,7 +40,6 @@ interface GlobalHeaderProps {
 const TAB_HEADER_TITLES: Record<ActiveTab, string> = {
   map: 'TWO SQUARE',
   deliveries: 'ENTREGA E STATUS FROTA LM',
-  scene3d: 'COLUNAS 3D',
   quotes: 'COMPARATIVO & COTAÇÕES',
   bases: 'FROTA & INSIGHTS',
 };
@@ -74,13 +72,11 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   const tabs: Array<{ id: ActiveTab; label: string; icon: React.ReactNode }> = [
     { id: 'map', label: 'TWO SQUARE', icon: <Globe className="w-4 h-4" /> },
     { id: 'deliveries', label: 'Entrega e Status Frota LM', icon: <Truck className="w-4 h-4" /> },
-    { id: 'scene3d', label: 'Colunas 3D', icon: <Box className="w-4 h-4" /> },
     { id: 'quotes', label: 'Comparativo & Cotações', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'bases', label: 'Frota & Insights', icon: <Layers className="w-4 h-4" /> },
   ];
 
-  const isFullViewport3D =
-    activeTab === 'map' || activeTab === 'deliveries' || activeTab === 'scene3d';
+  const isFullViewport3D = activeTab === 'map' || activeTab === 'deliveries';
 
   const dynamicBrandTitle = TAB_HEADER_TITLES[activeTab];
 

@@ -20,7 +20,6 @@ import { GlobalHeader, type ActiveTab } from './components/GlobalHeader';
 import { IntroVideoSplash } from './components/IntroVideoSplash';
 import { Map3DTab } from './components/Map3DTab';
 import { DeliveryMapTab } from './components/DeliveryMapTab';
-import { Scene3DTab } from './components/Scene3DTab';
 import { QuotesComparisonTab } from './components/QuotesComparisonTab';
 import { FleetByBaseTab } from './components/FleetByBaseTab';
 
@@ -304,18 +303,6 @@ export function App() {
                   setFilters((prev) => ({ ...prev, estado: uf }))
                 }
               />
-            </motion.div>
-          )}
-
-          {activeTab === 'scene3d' && (
-            <motion.div
-              key="scene3d"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.3 }}
-            >
-              <Scene3DTab records={filteredRecords} summary={summary} />
             </motion.div>
           )}
 

@@ -75,6 +75,9 @@ const KEYLESS_SPATIAL_STYLE: maplibregl.StyleSpecification = {
       source: 'esri-dark-base',
       minzoom: 0,
       maxzoom: 20,
+      layout: {
+        visibility: 'none',
+      },
       paint: {
         'raster-fade-duration': 250,
         'raster-contrast': 0.22,
@@ -87,6 +90,9 @@ const KEYLESS_SPATIAL_STYLE: maplibregl.StyleSpecification = {
       source: 'esri-dark-labels',
       minzoom: 0,
       maxzoom: 20,
+      layout: {
+        visibility: 'none',
+      },
       paint: {
         'raster-fade-duration': 250,
       },
@@ -98,7 +104,7 @@ const KEYLESS_SPATIAL_STYLE: maplibregl.StyleSpecification = {
       minzoom: 0,
       maxzoom: 20,
       layout: {
-        visibility: 'none',
+        visibility: 'visible',
       },
       paint: {
         'raster-fade-duration': 250,
@@ -113,7 +119,7 @@ const KEYLESS_SPATIAL_STYLE: maplibregl.StyleSpecification = {
       minzoom: 0,
       maxzoom: 20,
       layout: {
-        visibility: 'none',
+        visibility: 'visible',
       },
       paint: {
         'raster-fade-duration': 250,
@@ -141,7 +147,7 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
   const [hoveredRecordId, setHoveredRecordId] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [autoOrbit, setAutoOrbit] = useState(true);
-  const [mapTheme, setMapTheme] = useState<MapThemeMode>('dark');
+  const [mapTheme, setMapTheme] = useState<MapThemeMode>('satellite');
 
   const activeRecord = useMemo(
     () => records.find((r) => r.id === (selectedRecordId ?? hoveredRecordId)) ?? null,
