@@ -538,8 +538,8 @@ export const DeliveryMapTab: React.FC<DeliveryMapTabProps> = ({
                 <MapPin className="w-3.5 h-3.5" />
                 <span>
                   {activeCity
-                    ? `Entregas em ${activeCity.cidade} / ${activeCity.estado}`
-                    : `Rastreamento de Entregas (${panelSummary.totalCidades} Cidades)`}
+                    ? `Frota LM • ${activeCity.cidade} / ${activeCity.estado}`
+                    : `Entrega e Status Frota LM (${panelSummary.totalCidades} Cidades)`}
                 </span>
               </div>
               <h2 className="text-lg font-black text-white tracking-tight mt-0.5">

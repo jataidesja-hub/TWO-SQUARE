@@ -59,7 +59,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
 
   const tabs: Array<{ id: ActiveTab; label: string; icon: React.ReactNode }> = [
     { id: 'map', label: 'Universo 3D & Mapa', icon: <Globe className="w-4 h-4" /> },
-    { id: 'deliveries', label: 'Entregas & Status 3D', icon: <Truck className="w-4 h-4" /> },
+    { id: 'deliveries', label: 'Entrega e Status Frota LM', icon: <Truck className="w-4 h-4" /> },
     { id: 'scene3d', label: 'Colunas 3D', icon: <Box className="w-4 h-4" /> },
     { id: 'quotes', label: 'Comparativo & Cotações', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'bases', label: 'Frota & Insights', icon: <Layers className="w-4 h-4" /> },
