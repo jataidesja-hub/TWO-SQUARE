@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   RotateCcw,
-  Box,
 } from 'lucide-react';
 import type {
   CalendarDayRecord,
@@ -44,7 +43,6 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
   const [filterMode, setFilterMode] = useState<
     'TODOS' | 'PREENCHIDOS' | 'FERIADOS' | CalendarEventCategory
   >('TODOS');
-  const [is3DIsometric, setIs3DIsometric] = useState(true);
 
   const currentMonth = months[selectedMonthIndex] ?? months[0] ?? null;
 
@@ -125,14 +123,14 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-lg sm:text-xl font-black text-white tracking-tight uppercase">
-                Calendário 3D • {currentMonth.monthName}
+                Calendário • {currentMonth.monthName}
               </h2>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
                 Página3 Ao Vivo
               </span>
             </div>
             <p className="text-xs text-slate-400">
-              Dias preenchidos na planilha saltam em 3D • Feriados nacionais brasileiros integrados automaticamente
+              Dias preenchidos destacados em botões elevados à frente • Feriados nacionais integrados automaticamente
             </p>
           </div>
 
@@ -164,12 +162,12 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
           )}
         </div>
 
-        {/* Filter Chips & 3D Tilt Toggle */}
+        {/* Filter Chips */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setFilterMode('TODOS')}
-            className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
               filterMode === 'TODOS'
                 ? 'bg-white text-slate-950 shadow-md'
                 : 'bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10'
@@ -185,7 +183,7 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
                 prev === 'PREENCHIDOS' ? 'TODOS' : 'PREENCHIDOS'
               )
             }
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
               filterMode === 'PREENCHIDOS'
                 ? 'bg-cyan-400 text-slate-950 shadow-md shadow-cyan-400/30'
                 : 'bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 border border-cyan-400/30'
@@ -200,7 +198,7 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
             onClick={() =>
               setFilterMode((prev) => (prev === 'FERIADOS' ? 'TODOS' : 'FERIADOS'))
             }
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
               filterMode === 'FERIADOS'
                 ? 'bg-rose-400 text-slate-950 shadow-md shadow-rose-400/30'
                 : 'bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 border border-rose-400/30'
@@ -209,51 +207,23 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
             <Flag className="w-3.5 h-3.5" />
             <span>Feriados Nacionais ({currentMonth.holidaysCount})</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setIs3DIsometric((prev) => !prev)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-              is3DIsometric
-                ? 'bg-purple-500/25 text-purple-200 border-purple-400/50 shadow-[0_0_20px_rgba(168,85,247,0.3)]'
-                : 'bg-white/5 text-slate-300 border-white/10'
-            }`}
-            title="Alternar inclinação perspectiva 3D"
-          >
-            <Box className="w-3.5 h-3.5" />
-            <span>Perspectiva 3D: {is3DIsometric ? 'Ativa' : '2D'}</span>
-          </button>
         </div>
       </div>
 
-      {/* Main Split View: 3D Perspective Calendar Grid + Lateral Detailed Inspector */}
+      {/* Main Split View: Straight Calendar Matrix with Pop-Out 3D Tactile Buttons + Lateral Inspector */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* Left: 3D Holographic Monthly Matrix (8 cols) */}
-        <div
-          className="xl:col-span-8 rounded-3xl bg-slate-950/70 backdrop-blur-2xl border border-white/10 p-5 sm:p-6 shadow-[0_25px_80px_rgba(0,0,0,0.85)] overflow-hidden"
-          style={{
-            perspective: is3DIsometric ? '1500px' : 'none',
-          }}
-        >
-          <motion.div
-            animate={{
-              rotateX: is3DIsometric ? 11 : 0,
-              rotateY: is3DIsometric ? -2.5 : 0,
-              scale: is3DIsometric ? 0.985 : 1,
-            }}
-            transition={{ type: 'spring', stiffness: 180, damping: 24 }}
-            style={{ transformStyle: 'preserve-3d' }}
-            className="space-y-3"
-          >
+        {/* Left: Straight Monthly Matrix (8 cols) */}
+        <div className="xl:col-span-8 rounded-3xl bg-slate-950/75 backdrop-blur-2xl border border-white/10 p-5 sm:p-6 shadow-[0_25px_80px_rgba(0,0,0,0.85)]">
+          <div className="space-y-3.5">
             {/* Weekday Headers */}
-            <div className="grid grid-cols-7 gap-2.5 text-center">
+            <div className="grid grid-cols-7 gap-3 text-center">
               {WEEKDAYS_HEADER.map((wd, idx) => (
                 <div
                   key={wd}
-                  className={`py-2 rounded-xl text-[10px] sm:text-xs font-black tracking-wider border ${
+                  className={`py-2.5 rounded-xl text-[10px] sm:text-xs font-black tracking-wider border ${
                     idx === 0 || idx === 6
-                      ? 'bg-slate-900/80 text-amber-300/90 border-amber-500/20'
-                      : 'bg-slate-900/60 text-slate-300 border-white/5'
+                      ? 'bg-slate-900/90 text-amber-300/90 border-amber-500/25'
+                      : 'bg-slate-900/70 text-slate-300 border-white/10'
                   }`}
                 >
                   {wd}
@@ -261,14 +231,14 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
               ))}
             </div>
 
-            {/* 7-Column Calendar Day Tiles */}
-            <div className="grid grid-cols-7 gap-2.5">
-              {/* Leading empty cells before day 1 */}
+            {/* 7-Column Square Calendar Grid */}
+            <div className="grid grid-cols-7 gap-3">
+              {/* Leading empty slots */}
               {Array.from({ length: currentMonth.leadingEmptySlots }).map(
                 (_, idx) => (
                   <div
                     key={`empty-${idx}`}
-                    className="min-h-[112px] sm:min-h-[126px] rounded-2xl bg-white/[0.01] border border-white/[0.03]"
+                    className="aspect-square rounded-2xl bg-slate-950/20 border border-white/[0.02]"
                   />
                 )
               )}
@@ -276,25 +246,23 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
               {/* Actual Days of the Month */}
               {currentMonth.days.map((day) => {
                 const isSelected = activeDay?.dateISO === day.dateISO;
-                const isMultiEvent = day.events.length > 1;
+                const isElevated = day.hasEvents || day.isHoliday;
                 const matches = dayMatchesFilter(day);
-
-                // Calculate 3D Z-elevation based on number of filled events or holiday
-                const zElevation = isSelected
-                  ? 32
-                  : isMultiEvent
-                  ? 22
-                  : day.hasEvents
-                  ? 16
-                  : day.isHoliday
-                  ? 12
-                  : 0;
 
                 const primaryColorHex = day.hasEvents
                   ? day.events[0].colorHex
                   : day.isHoliday
                   ? '#f43f5e'
-                  : '#334155';
+                  : '#1e293b';
+
+                // 3D Tactile Keycap Box-Shadow for filled / holiday square buttons
+                const elevatedBoxShadow = isSelected
+                  ? `0 8px 0 0 #0284c7, 0 22px 38px -6px rgba(56,189,248,0.55), inset 0 2px 0 0 rgba(255,255,255,0.45)`
+                  : day.hasEvents
+                  ? `0 7px 0 0 ${primaryColorHex}99, 0 18px 32px -6px ${primaryColorHex}55, inset 0 2px 0 0 rgba(255,255,255,0.3)`
+                  : day.isHoliday
+                  ? `0 6px 0 0 rgba(225,29,72,0.7), 0 16px 28px -6px rgba(244,63,94,0.4), inset 0 2px 0 0 rgba(255,255,255,0.25)`
+                  : 'inset 0 2px 6px rgba(0,0,0,0.6)';
 
                 return (
                   <motion.button
@@ -304,56 +272,46 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
                     onMouseLeave={() => setHoveredDayISO(null)}
                     onClick={() => setSelectedDayISO(day.dateISO)}
                     animate={{
-                      z: is3DIsometric ? zElevation : 0,
-                      y:
-                        day.hasEvents || day.isHoliday
-                          ? isSelected
-                            ? -8
-                            : -4
-                          : 0,
-                      opacity: matches ? 1 : 0.25,
+                      y: isElevated ? (isSelected ? -10 : -7) : 0,
+                      scale: isElevated ? (isSelected ? 1.05 : 1.025) : 1,
+                      opacity: matches ? 1 : 0.22,
                     }}
                     whileHover={{
-                      scale: 1.045,
-                      y: -9,
+                      y: isElevated ? -12 : -3,
+                      scale: isElevated ? 1.065 : 1.01,
                     }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+                    whileTap={{
+                      y: isElevated ? -2 : 0,
+                      scale: 0.99,
+                    }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 24 }}
                     style={{
-                      transformStyle: 'preserve-3d',
                       borderColor: isSelected
                         ? '#38bdf8'
                         : day.hasEvents
-                        ? `${primaryColorHex}88`
+                        ? primaryColorHex
                         : day.isHoliday
-                        ? 'rgba(244,63,94,0.55)'
-                        : 'rgba(255,255,255,0.07)',
-                      boxShadow: isSelected
-                        ? '0 20px 40px -10px rgba(56,189,248,0.45), 0 0 20px rgba(56,189,248,0.25)'
-                        : day.hasEvents
-                        ? `0 16px 32px -8px ${primaryColorHex}40, inset 0 1px 0 0 rgba(255,255,255,0.2)`
-                        : day.isHoliday
-                        ? '0 14px 28px -8px rgba(244,63,94,0.3)'
-                        : undefined,
+                        ? '#f43f5e'
+                        : 'rgba(255,255,255,0.04)',
+                      boxShadow: elevatedBoxShadow,
                     }}
-                    className={`relative min-h-[112px] sm:min-h-[126px] rounded-2xl p-2.5 flex flex-col justify-between text-left border transition-colors cursor-pointer ${
+                    className={`relative aspect-square rounded-2xl p-2.5 flex flex-col justify-between text-left transition-colors cursor-pointer ${
                       day.hasEvents
-                        ? 'bg-gradient-to-br from-slate-900/95 via-slate-900/90 to-slate-950'
+                        ? 'z-20 border-2 bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950'
                         : day.isHoliday
-                        ? 'bg-gradient-to-br from-rose-950/45 via-slate-900/85 to-slate-950'
-                        : 'bg-slate-950/55 hover:bg-slate-900/75'
+                        ? 'z-10 border-2 bg-gradient-to-b from-rose-950/80 via-slate-900 to-slate-950'
+                        : 'z-0 border bg-slate-950/35 hover:bg-slate-900/50 opacity-50 hover:opacity-80'
                     }`}
                   >
-                    {/* Top Row: Day Number + Multi-Event / Holiday Counter Badge */}
+                    {/* Top Row: Day Number + Badge */}
                     <div className="flex items-start justify-between gap-1 w-full">
                       <span
-                        className={`text-sm sm:text-base font-black tabular-nums leading-none ${
+                        className={`text-base sm:text-lg font-black tabular-nums leading-none ${
                           day.hasEvents
-                            ? 'text-white'
+                            ? 'text-white drop-shadow-[0_2px_6px_rgba(255,255,255,0.35)]'
                             : day.isHoliday
                             ? 'text-rose-300'
-                            : day.isWeekend
-                            ? 'text-slate-400'
-                            : 'text-slate-300'
+                            : 'text-slate-600'
                         }`}
                       >
                         {String(day.day).padStart(2, '0')}
@@ -362,10 +320,10 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
                       <div className="flex items-center gap-1">
                         {day.isHoliday && (
                           <span
-                            className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-500/25 text-rose-300 border border-rose-400/40 flex items-center gap-0.5"
+                            className="px-1.5 py-0.5 rounded-md text-[8px] sm:text-[9px] font-black bg-rose-500 text-slate-950 shadow-sm flex items-center gap-0.5"
                             title={day.holiday?.name}
                           >
-                            <Flag className="w-2.5 h-2.5" />
+                            <Flag className="w-2.5 h-2.5 fill-slate-950" />
                             <span className="hidden sm:inline">FERIADO</span>
                           </span>
                         )}
@@ -373,11 +331,9 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
                         {day.hasEvents && (
                           <span
                             style={{
-                              backgroundColor: `${primaryColorHex}30`,
-                              borderColor: `${primaryColorHex}70`,
-                              color: '#ffffff',
+                              backgroundColor: primaryColorHex,
                             }}
-                            className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-black border shadow-sm"
+                            className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-black text-slate-950 shadow-md"
                           >
                             {day.events.length}{' '}
                             {day.events.length === 1 ? 'item' : 'itens'}
@@ -386,10 +342,10 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
                       </div>
                     </div>
 
-                    {/* Middle/Bottom: Stacked Event Pills + Automatic National Holiday Pill */}
-                    <div className="mt-1.5 space-y-1 w-full overflow-hidden">
+                    {/* Middle: Event Tags / Holiday Name */}
+                    <div className="my-auto space-y-1 w-full overflow-hidden py-0.5">
                       {day.holiday && (
-                        <div className="px-1.5 py-0.5 rounded-md bg-rose-500/20 border border-rose-400/40 text-[9px] font-bold text-rose-200 truncate">
+                        <div className="px-1.5 py-0.5 rounded-md bg-rose-500/25 border border-rose-400/50 text-[9px] font-extrabold text-rose-100 truncate">
                           🇧🇷 {day.holiday.name}
                         </div>
                       )}
@@ -400,43 +356,44 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
                           style={{
                             borderLeftColor: ev.colorHex,
                           }}
-                          className={`px-1.5 py-0.5 rounded-md border border-l-2 text-[9px] sm:text-[10px] font-bold truncate ${ev.badgeClass}`}
+                          className={`px-1.5 py-0.5 rounded-md border border-l-[3px] text-[9px] sm:text-[10px] font-extrabold truncate shadow-sm ${ev.badgeClass}`}
                           title={ev.title}
                         >
                           {ev.title}
                         </div>
                       ))}
-
-                      {!day.hasEvents && !day.isHoliday && (
-                        <div className="text-[9px] text-slate-600 font-mono pt-4">
-                          Livre
-                        </div>
-                      )}
                     </div>
 
-                    {/* Bottom Glowing Bar for Filled Days */}
-                    {(day.hasEvents || day.isHoliday) && (
-                      <div className="w-full h-1 rounded-full overflow-hidden flex gap-0.5 mt-1">
+                    {/* Bottom Glowing Accent Bar on Elevated Buttons */}
+                    {isElevated ? (
+                      <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5 bg-slate-950/60 p-0.2">
                         {day.events.map((ev) => (
                           <span
                             key={ev.id}
-                            style={{ backgroundColor: ev.colorHex }}
+                            style={{
+                              backgroundColor: ev.colorHex,
+                              boxShadow: `0 0 8px ${ev.colorHex}`,
+                            }}
                             className="flex-1 h-full rounded-full"
                           />
                         ))}
                         {day.isHoliday && (
-                          <span className="flex-1 h-full rounded-full bg-rose-500" />
+                          <span className="flex-1 h-full rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e]" />
                         )}
+                      </div>
+                    ) : (
+                      <div className="text-[9px] text-slate-700 font-mono">
+                        —
                       </div>
                     )}
                   </motion.button>
                 );
               })}
             </div>
-          </motion.div>
+          </div>
         </div>
 
-        {/* Right: 3D Day Spotlight & Complete Agenda Timeline (4 cols) */}
+        {/* Right: Selected Day Spotlight & Complete Agenda Timeline (4 cols) */}
         <div className="xl:col-span-4 space-y-4">
           {/* Selected Day Spotlight Card */}
           {activeDay && (
@@ -488,7 +445,7 @@ export const Calendar3DTab: React.FC<Calendar3DTabProps> = ({
                 </div>
               )}
 
-              {/* List of All Events on that Day (Supports 1, 2, 3, 4+ items on the same day) */}
+              {/* List of All Events on that Day */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-300 flex items-center gap-1.5">
