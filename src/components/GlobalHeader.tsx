@@ -10,11 +10,12 @@ import {
   Upload,
   X,
   Sparkles,
+  Truck,
 } from 'lucide-react';
 import type { FilterState, FleetSummaryTotals } from '../types/fleet';
 import { formatBRL } from '../utils/formatters';
 
-export type ActiveTab = 'map' | 'scene3d' | 'quotes' | 'bases';
+export type ActiveTab = 'map' | 'deliveries' | 'scene3d' | 'quotes' | 'bases';
 
 interface GlobalHeaderProps {
   activeTab: ActiveTab;
@@ -57,13 +58,15 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
     filters.busca.trim() !== '';
 
   const tabs: Array<{ id: ActiveTab; label: string; icon: React.ReactNode }> = [
-    { id: 'map', label: ' Universo 3D & Mapa', icon: <Globe className="w-4 h-4" /> },
+    { id: 'map', label: 'Universo 3D & Mapa', icon: <Globe className="w-4 h-4" /> },
+    { id: 'deliveries', label: 'Entregas & Status 3D', icon: <Truck className="w-4 h-4" /> },
     { id: 'scene3d', label: 'Colunas 3D', icon: <Box className="w-4 h-4" /> },
     { id: 'quotes', label: 'Comparativo & Cotações', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'bases', label: 'Frota & Insights', icon: <Layers className="w-4 h-4" /> },
   ];
 
-  const isFullViewport3D = activeTab === 'map' || activeTab === 'scene3d';
+  const isFullViewport3D =
+    activeTab === 'map' || activeTab === 'deliveries' || activeTab === 'scene3d';
 
   return (
     <div

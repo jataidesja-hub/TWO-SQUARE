@@ -10,9 +10,12 @@ import {
   fetchFleetDataFromSheet,
   parseUploadedFileToFleet,
 } from './services/dataLoader';
+import { fetchDeliveryDataFromSheet } from './services/deliveryLoader';
 import type { FilterState, FleetRecord } from './types/fleet';
+import type { DeliveryRecord } from './types/delivery';
 import { GlobalHeader, type ActiveTab } from './components/GlobalHeader';
 import { Map3DTab } from './components/Map3DTab';
+import { DeliveryMapTab } from './components/DeliveryMapTab';
 import { Scene3DTab } from './components/Scene3DTab';
 import { QuotesComparisonTab } from './components/QuotesComparisonTab';
 import { FleetByBaseTab } from './components/FleetByBaseTab';
@@ -27,6 +30,7 @@ const INITIAL_FILTERS: FilterState = {
 
 export function App() {
   const [records, setRecords] = useState<FleetRecord[]>([]);
+  const [deliveryRecords, setDeliveryRecords] = useState<DeliveryRecord[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -40,8 +44,12 @@ export function App() {
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const data = await fetchFleetDataFromSheet();
-      setRecords(data);
+      const [fleetData, deliveriesData] = await Promise.all([
+        fetchFleetDataFromSheet(),
+        fetchDeliveryDataFromSheet().catch(() => [] as DeliveryRecord[]),
+      ]);
+      setRecords(fleetData);
+      setDeliveryRecords(deliveriesData);
       setLastUpdated(new Date());
       setDataSourceLabel('Google Sheets Ao Vivo');
     } catch (err) {
@@ -76,10 +84,12 @@ export function App() {
     }
   };
 
-  const estados = useMemo(
-    () => Array.from(new Set(records.map((r) => r.ESTADO))).sort(),
-    [records]
-  );
+  const estados = useMemo(() => {
+    if (activeTab === 'deliveries') {
+      return Array.from(new Set(deliveryRecords.map((r) => r.estado))).sort();
+    }
+    return Array.from(new Set(records.map((r) => r.ESTADO))).sort();
+  }, [records, deliveryRecords, activeTab]);
 
   const polos = useMemo(() => {
     const sub =
@@ -237,6 +247,25 @@ export function App() {
               <Map3DTab
                 records={filteredRecords}
                 summary={summary}
+                selectedStateFilter={filters.estado}
+                onSelectStateFilter={(uf) =>
+                  setFilters((prev) => ({ ...prev, estado: uf }))
+                }
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'deliveries' && (
+            <motion.div
+              key="deliveries"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              <DeliveryMapTab
+                records={deliveryRecords}
+                globalSearch={filters.busca}
                 selectedStateFilter={filters.estado}
                 onSelectStateFilter={(uf) =>
                   setFilters((prev) => ({ ...prev, estado: uf }))
