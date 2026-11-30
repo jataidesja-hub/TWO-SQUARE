@@ -18,6 +18,11 @@ import type { FilterState, FleetRecord } from './types/fleet';
 import type { DeliveryRecord } from './types/delivery';
 import { GlobalHeader, type ActiveTab } from './components/GlobalHeader';
 import { IntroVideoSplash } from './components/IntroVideoSplash';
+import {
+  PresentationSettingsModal,
+  DEFAULT_PRESENTATION_CONFIG,
+  type PresentationConfig,
+} from './components/PresentationSettingsModal';
 import { Map3DTab } from './components/Map3DTab';
 import { DeliveryMapTab } from './components/DeliveryMapTab';
 import { QuotesComparisonTab } from './components/QuotesComparisonTab';
@@ -32,8 +37,25 @@ const INITIAL_FILTERS: FilterState = {
 };
 
 const INTRO_SEEN_KEY = 'two_square_intro_seen_session';
-const PRESENTATION_TABS: ActiveTab[] = ['map', 'deliveries', 'quotes', 'bases'];
-const PRESENTATION_INTERVAL_SEC = 20;
+const PRESENTATION_CONFIG_STORAGE_KEY = 'two_square_presentation_config_v1';
+
+function loadSavedPresentationConfig(): PresentationConfig {
+  try {
+    const raw = localStorage.getItem(PRESENTATION_CONFIG_STORAGE_KEY);
+    if (!raw) return DEFAULT_PRESENTATION_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<PresentationConfig>;
+    if (!parsed || !Array.isArray(parsed.slides) || parsed.slides.length === 0) {
+      return DEFAULT_PRESENTATION_CONFIG;
+    }
+    return {
+      ...DEFAULT_PRESENTATION_CONFIG,
+      ...parsed,
+      slides: parsed.slides,
+    };
+  } catch {
+    return DEFAULT_PRESENTATION_CONFIG;
+  }
+}
 
 export function App() {
   const [showIntro, setShowIntro] = useState<boolean>(() => {
@@ -43,10 +65,12 @@ export function App() {
       return true;
     }
   });
-  const [isPresentationMode, setIsPresentationMode] = useState<boolean>(false);
-  const [presentationRemainingSec, setPresentationRemainingSec] = useState<number>(
-    PRESENTATION_INTERVAL_SEC
+  const [presentationConfig, setPresentationConfig] = useState<PresentationConfig>(() =>
+    loadSavedPresentationConfig()
   );
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [isPresentationMode, setIsPresentationMode] = useState<boolean>(false);
+  const [presentationRemainingSec, setPresentationRemainingSec] = useState<number>(20);
   const [records, setRecords] = useState<FleetRecord[]>([]);
   const [deliveryRecords, setDeliveryRecords] = useState<DeliveryRecord[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -158,6 +182,34 @@ export function App() {
 
   const resetFilters = () => setFilters(INITIAL_FILTERS);
 
+  // Persist presentationConfig in localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PRESENTATION_CONFIG_STORAGE_KEY,
+        JSON.stringify(presentationConfig)
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [presentationConfig]);
+
+  const getTabDurationSec = useCallback(
+    (tabId: ActiveTab) => {
+      if (!presentationConfig.useCustomPerTabDuration) {
+        return presentationConfig.defaultDurationSec;
+      }
+      const found = presentationConfig.slides.find((s) => s.id === tabId);
+      return found?.customDurationSec ?? presentationConfig.defaultDurationSec;
+    },
+    [presentationConfig]
+  );
+
+  const enabledPresentationTabs = useMemo(() => {
+    const list = presentationConfig.slides.filter((s) => s.enabled).map((s) => s.id);
+    return list.length > 0 ? list : (['map'] as ActiveTab[]);
+  }, [presentationConfig.slides]);
+
   const handleFinishIntro = useCallback(() => {
     try {
       sessionStorage.setItem(INTRO_SEEN_KEY, 'true');
@@ -165,42 +217,53 @@ export function App() {
       // ignore storage errors
     }
     setShowIntro(false);
-    setPresentationRemainingSec(PRESENTATION_INTERVAL_SEC);
-  }, []);
+    const firstTab = enabledPresentationTabs[0] ?? 'map';
+    setPresentationRemainingSec(getTabDurationSec(firstTab));
+  }, [enabledPresentationTabs, getTabDurationSec]);
+
+  const startPresentationNow = useCallback(() => {
+    const firstTab = enabledPresentationTabs[0] ?? 'map';
+    setActiveTab(firstTab);
+    setPresentationRemainingSec(getTabDurationSec(firstTab));
+    setIsPresentationMode(true);
+    if (
+      presentationConfig.autoFullscreen &&
+      !document.fullscreenElement &&
+      document.documentElement.requestFullscreen
+    ) {
+      document.documentElement.requestFullscreen().catch(() => {
+        // ignore if fullscreen is blocked
+      });
+    }
+  }, [enabledPresentationTabs, getTabDurationSec, presentationConfig.autoFullscreen]);
 
   const togglePresentationMode = useCallback(() => {
-    setIsPresentationMode((prev) => {
-      const next = !prev;
-      if (next) {
-        setPresentationRemainingSec(PRESENTATION_INTERVAL_SEC);
-        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-          document.documentElement.requestFullscreen().catch(() => {
-            // ignore if fullscreen is blocked
-          });
-        }
-      } else if (document.fullscreenElement && document.exitFullscreen) {
+    if (isPresentationMode) {
+      setIsPresentationMode(false);
+      if (document.fullscreenElement && document.exitFullscreen) {
         document.exitFullscreen().catch(() => {
           // ignore
         });
       }
-      return next;
-    });
-  }, []);
+    } else {
+      startPresentationNow();
+    }
+  }, [isPresentationMode, startPresentationNow]);
 
   // Sync presentation mode if user exits fullscreen with ESC
   useEffect(() => {
     const onFullscreenChange = () => {
-      if (!document.fullscreenElement && isPresentationMode) {
+      if (!document.fullscreenElement && isPresentationMode && presentationConfig.autoFullscreen) {
         setIsPresentationMode(false);
       }
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
-  }, [isPresentationMode]);
+  }, [isPresentationMode, presentationConfig.autoFullscreen]);
 
-  // 20-second rotation timer across all 4 tabs + replay intro video after the last tab
+  // Rotation timer across enabled tabs in custom order + optional intro video replay
   useEffect(() => {
-    if (!isPresentationMode || showIntro) return;
+    if (!isPresentationMode || showIntro || isSettingsOpen) return;
 
     const timer = window.setInterval(() => {
       setPresentationRemainingSec((prev) => {
@@ -208,23 +271,42 @@ export function App() {
           return prev - 1;
         }
 
-        // Advance to next tab or replay intro video after completing all tabs
-        setActiveTab((currentTab) => {
-          const currentIndex = PRESENTATION_TABS.indexOf(currentTab);
-          if (currentIndex === -1 || currentIndex === PRESENTATION_TABS.length - 1) {
-            // Completed all 4 tabs -> play intro video again and reset back to first tab ('map')
-            setShowIntro(true);
-            return PRESENTATION_TABS[0];
-          }
-          return PRESENTATION_TABS[currentIndex + 1];
-        });
+        const currentIndex = enabledPresentationTabs.indexOf(activeTab);
+        const isLastSlide =
+          currentIndex === -1 || currentIndex === enabledPresentationTabs.length - 1;
 
-        return PRESENTATION_INTERVAL_SEC;
+        if (isLastSlide) {
+          const firstTab = enabledPresentationTabs[0] ?? 'map';
+          if (presentationConfig.autoRefreshSheetOnCycle) {
+            void loadFromGoogleSheet();
+          }
+          if (presentationConfig.replayIntroVideoAtEnd) {
+            setShowIntro(true);
+          }
+          setActiveTab(firstTab);
+          return getTabDurationSec(firstTab);
+        }
+
+        const nextTab = enabledPresentationTabs[currentIndex + 1];
+        setActiveTab(nextTab);
+        return getTabDurationSec(nextTab);
       });
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [isPresentationMode, showIntro]);
+  }, [
+    isPresentationMode,
+    showIntro,
+    isSettingsOpen,
+    activeTab,
+    enabledPresentationTabs,
+    presentationConfig.replayIntroVideoAtEnd,
+    presentationConfig.autoRefreshSheetOnCycle,
+    getTabDurationSec,
+    loadFromGoogleSheet,
+  ]);
+
+  const currentSlideTotalSec = getTabDurationSec(activeTab);
 
   return (
     <div className="min-h-screen w-full bg-[#030712] text-slate-100 relative overflow-x-hidden">
@@ -232,11 +314,19 @@ export function App() {
         {showIntro && <IntroVideoSplash onFinish={handleFinishIntro} />}
       </AnimatePresence>
 
+      <PresentationSettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        config={presentationConfig}
+        onChangeConfig={setPresentationConfig}
+        onStartPresentation={startPresentationNow}
+      />
+
       <GlobalHeader
         activeTab={activeTab}
         setActiveTab={(tab) => {
           setActiveTab(tab);
-          setPresentationRemainingSec(PRESENTATION_INTERVAL_SEC);
+          setPresentationRemainingSec(getTabDurationSec(tab));
         }}
         filters={filters}
         setFilters={setFilters}
@@ -255,6 +345,7 @@ export function App() {
         isPresentationMode={isPresentationMode}
         presentationRemainingSec={presentationRemainingSec}
         onTogglePresentation={togglePresentationMode}
+        onOpenPresentationSettings={() => setIsSettingsOpen(true)}
       />
 
       {/* Top Progress Bar during Presentation Mode */}
@@ -263,10 +354,10 @@ export function App() {
           <motion.div
             key={`${activeTab}-${presentationRemainingSec}`}
             initial={{
-              width: `${((PRESENTATION_INTERVAL_SEC - presentationRemainingSec) / PRESENTATION_INTERVAL_SEC) * 100}%`,
+              width: `${((currentSlideTotalSec - presentationRemainingSec) / Math.max(1, currentSlideTotalSec)) * 100}%`,
             }}
             animate={{
-              width: `${((PRESENTATION_INTERVAL_SEC - presentationRemainingSec + 1) / PRESENTATION_INTERVAL_SEC) * 100}%`,
+              width: `${((currentSlideTotalSec - presentationRemainingSec + 1) / Math.max(1, currentSlideTotalSec)) * 100}%`,
             }}
             transition={{ duration: 1, ease: 'linear' }}
             className="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 shadow-[0_0_12px_#10b981]"

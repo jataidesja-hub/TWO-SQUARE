@@ -13,6 +13,7 @@ import {
   Play,
   Tv,
   Square,
+  Settings,
 } from 'lucide-react';
 import type { FilterState, FleetSummaryTotals } from '../types/fleet';
 import type { DeliverySummary } from '../types/delivery';
@@ -40,6 +41,7 @@ interface GlobalHeaderProps {
   isPresentationMode?: boolean;
   presentationRemainingSec?: number;
   onTogglePresentation?: () => void;
+  onOpenPresentationSettings?: () => void;
 }
 
 const TAB_HEADER_TITLES: Record<ActiveTab, string> = {
@@ -67,6 +69,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   isPresentationMode = false,
   presentationRemainingSec = 20,
   onTogglePresentation,
+  onOpenPresentationSettings,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -227,32 +230,45 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
             />
 
             {onTogglePresentation && (
-              <button
-                type="button"
-                onClick={onTogglePresentation}
-                title={
-                  isPresentationMode
-                    ? 'Sair do Modo Apresentação (ESC)'
-                    : 'Iniciar Modo Apresentação (Tela Cheia • Troca a cada 20s + Vídeo)'
-                }
-                className={`relative overflow-hidden flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                  isPresentationMode
-                    ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/60 shadow-[0_0_20px_rgba(16,185,129,0.35)]'
-                    : 'bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 border-purple-400/35'
-                }`}
-              >
-                {isPresentationMode ? (
-                  <>
-                    <Square className="w-3 h-3 fill-emerald-300 text-emerald-300 animate-pulse" />
-                    <span>Apresentação • {presentationRemainingSec}s</span>
-                  </>
-                ) : (
-                  <>
-                    <Tv className="w-3.5 h-3.5 text-purple-300" />
-                    <span className="hidden sm:inline">Modo Apresentação</span>
-                  </>
+              <div className="flex items-center rounded-full bg-purple-500/15 border border-purple-400/35 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={onTogglePresentation}
+                  title={
+                    isPresentationMode
+                      ? 'Sair do Modo Apresentação (ESC)'
+                      : 'Iniciar Modo Apresentação'
+                  }
+                  className={`relative flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    isPresentationMode
+                      ? 'bg-emerald-500/30 text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.35)]'
+                      : 'hover:bg-purple-500/25 text-purple-200'
+                  }`}
+                >
+                  {isPresentationMode ? (
+                    <>
+                      <Square className="w-3 h-3 fill-emerald-300 text-emerald-300 animate-pulse" />
+                      <span>Apresentação • {presentationRemainingSec}s</span>
+                    </>
+                  ) : (
+                    <>
+                      <Tv className="w-3.5 h-3.5 text-purple-300" />
+                      <span className="hidden sm:inline">Modo Apresentação</span>
+                    </>
+                  )}
+                </button>
+
+                {onOpenPresentationSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenPresentationSettings}
+                    title="Configurar páginas, ordem e tempo do Modo Apresentação"
+                    className="px-2.5 py-1.5 border-l border-purple-400/25 hover:bg-purple-500/30 text-purple-200 hover:text-white transition cursor-pointer"
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                  </button>
                 )}
-              </button>
+              </div>
             )}
 
             {onReplayIntro && (
