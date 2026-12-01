@@ -30,6 +30,7 @@ import {
 } from './components/PresentationSettingsModal';
 import { Map3DTab } from './components/Map3DTab';
 import { DeliveryMapTab } from './components/DeliveryMapTab';
+import { MapTitle3DOverlay } from './components/MapTitle3DOverlay';
 import { Calendar3DTab } from './components/Calendar3DTab';
 import { QuotesComparisonTab } from './components/QuotesComparisonTab';
 import { FleetByBaseTab } from './components/FleetByBaseTab';
@@ -470,6 +471,14 @@ export function App() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.3 }}
             >
+              {!showIntro && (
+                <MapTitle3DOverlay
+                  title="TWO SQUARE"
+                  subtitle="Mapa Operacional 3D"
+                  accent="cyan"
+                  triggerKey={`map-${showIntro}`}
+                />
+              )}
               <Map3DTab
                 records={filteredRecords}
                 summary={summary}
@@ -489,6 +498,14 @@ export function App() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.3 }}
             >
+              {!showIntro && (
+                <MapTitle3DOverlay
+                  title="FROTA LM"
+                  subtitle="Entrega e Status em Tempo Real"
+                  accent="emerald"
+                  triggerKey={`deliveries-${showIntro}`}
+                />
+              )}
               <DeliveryMapTab
                 records={deliveryRecords}
                 globalSearch={filters.busca}
