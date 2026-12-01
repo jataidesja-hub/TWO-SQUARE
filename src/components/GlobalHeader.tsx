@@ -15,13 +15,21 @@ import {
   Square,
   Settings,
   Calendar,
+  RotateCcw,
 } from 'lucide-react';
 import type { FilterState, FleetSummaryTotals } from '../types/fleet';
 import type { DeliverySummary } from '../types/delivery';
 import type { CalendarSummary } from '../types/calendar';
+import type { UnidasGlobalSummary } from '../types/unidas';
 import { formatBRL, formatPercent } from '../utils/formatters';
 
-export type ActiveTab = 'map' | 'deliveries' | 'calendar' | 'quotes' | 'bases';
+export type ActiveTab =
+  | 'map'
+  | 'deliveries'
+  | 'unidas'
+  | 'calendar'
+  | 'quotes'
+  | 'bases';
 
 interface GlobalHeaderProps {
   activeTab: ActiveTab;
@@ -34,6 +42,7 @@ interface GlobalHeaderProps {
   bases: string[];
   summary: FleetSummaryTotals;
   deliverySummary?: DeliverySummary;
+  unidasSummary?: UnidasGlobalSummary;
   calendarSummary?: CalendarSummary;
   isLoading: boolean;
   lastUpdated: Date | null;
@@ -50,6 +59,7 @@ interface GlobalHeaderProps {
 const TAB_HEADER_TITLES: Record<ActiveTab, string> = {
   map: 'TWO SQUARE',
   deliveries: 'ENTREGA E STATUS FROTA LM',
+  unidas: 'DEVOLUÇÃO UNIDAS',
   calendar: 'CALENDÁRIO 3D & FERIADOS',
   quotes: 'COMPARATIVO & COTAÇÕES',
   bases: 'FROTA & INSIGHTS',
@@ -66,6 +76,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   bases,
   summary,
   deliverySummary,
+  unidasSummary,
   calendarSummary,
   isLoading,
   onRefreshSheet,
@@ -88,6 +99,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   const tabs: Array<{ id: ActiveTab; label: string; icon: React.ReactNode }> = [
     { id: 'map', label: 'TWO SQUARE', icon: <Globe className="w-4 h-4" /> },
     { id: 'deliveries', label: 'Entrega e Status Frota LM', icon: <Truck className="w-4 h-4" /> },
+    { id: 'unidas', label: 'Devolução Unidas', icon: <RotateCcw className="w-4 h-4" /> },
     { id: 'calendar', label: 'Calendário 3D', icon: <Calendar className="w-4 h-4" /> },
     { id: 'quotes', label: 'Comparativo & Cotações', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'bases', label: 'Frota & Insights', icon: <Layers className="w-4 h-4" /> },
@@ -168,7 +180,35 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
 
           {/* Live Telemetry Counters & Sync Trigger (Adapts to active tab) */}
           <div className="flex items-center gap-3 pr-1">
-            {activeTab === 'calendar' && calendarSummary ? (
+            {activeTab === 'unidas' && unidasSummary ? (
+              <div className="hidden xl:flex items-center gap-3 text-xs bg-white/[0.03] px-3.5 py-1.5 rounded-full border border-white/5">
+                <span className="flex items-center gap-1.5">
+                  <span className="text-slate-400">Unidas:</span>
+                  <strong className="text-white tabular-nums">
+                    {unidasSummary.totalVeiculos}
+                  </strong>
+                </span>
+                <span className="text-white/10">•</span>
+                <span className="flex items-center gap-1 text-emerald-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <span className="tabular-nums font-bold">
+                    {unidasSummary.totalDevolvidos}
+                  </span>
+                  <span className="text-[10px] opacity-80">Devolvidos</span>
+                </span>
+                <span className="flex items-center gap-1 text-amber-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                  <span className="tabular-nums font-bold">
+                    {unidasSummary.totalFaltam}
+                  </span>
+                  <span className="text-[10px] opacity-80">Faltam</span>
+                </span>
+                <span className="text-white/10">•</span>
+                <span className="text-cyan-300 font-bold tabular-nums">
+                  {formatPercent(unidasSummary.pctDevolvido)}
+                </span>
+              </div>
+            ) : activeTab === 'calendar' && calendarSummary ? (
               <div className="hidden xl:flex items-center gap-3 text-xs bg-white/[0.03] px-3.5 py-1.5 rounded-full border border-white/5">
                 <span className="flex items-center gap-1.5">
                   <span className="text-slate-400">Eventos:</span>
@@ -350,7 +390,9 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
               value={filters.busca}
               onChange={(e) => setFilters((prev) => ({ ...prev, busca: e.target.value }))}
               placeholder={
-                activeTab === 'calendar'
+                activeTab === 'unidas'
+                  ? 'Pesquisar projeto, placa, modelo ou data de devolução Unidas...'
+                  : activeTab === 'calendar'
                   ? 'Pesquisar evento no calendário (Pedágio, Unidas, Localiza, Feriado...)'
                   : activeTab === 'deliveries'
                   ? 'Pesquisar placa, chassi, cidade, modelo ou status...'
@@ -361,7 +403,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
           </div>
 
           {/* Interactive UF Pills */}
-          {activeTab !== 'calendar' && (
+          {activeTab !== 'calendar' && activeTab !== 'unidas' && (
             <div className="flex items-center gap-1 overflow-x-auto py-0.5">
               <button
                 type="button"
@@ -399,7 +441,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
             </div>
           )}
 
-          {activeTab !== 'deliveries' && activeTab !== 'calendar' && (
+          {activeTab !== 'deliveries' && activeTab !== 'calendar' && activeTab !== 'unidas' && (
             <>
               <div className="h-4 w-px bg-white/10 hidden md:block" />
 

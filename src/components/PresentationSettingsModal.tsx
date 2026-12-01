@@ -43,6 +43,7 @@ export const DEFAULT_PRESENTATION_CONFIG: PresentationConfig = {
   slides: [
     { id: 'map', enabled: true, customDurationSec: 20 },
     { id: 'deliveries', enabled: true, customDurationSec: 20 },
+    { id: 'unidas', enabled: true, customDurationSec: 20 },
     { id: 'calendar', enabled: true, customDurationSec: 20 },
     { id: 'quotes', enabled: true, customDurationSec: 20 },
     { id: 'bases', enabled: true, customDurationSec: 20 },
@@ -64,6 +65,12 @@ export const SLIDE_META: Record<
     subtitle: 'Mapa 3D de Entregas por Cidade & Status Coloridos',
     icon: <Truck className="w-4 h-4 text-emerald-400" />,
     badgeColor: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  },
+  unidas: {
+    title: 'Devolução Unidas',
+    subtitle: 'Progresso de Devolução por Projeto, % Concluído & Saldo Pendente',
+    icon: <RotateCcw className="w-4 h-4 text-cyan-300" />,
+    badgeColor: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-200',
   },
   calendar: {
     title: 'Calendário 3D & Feriados',

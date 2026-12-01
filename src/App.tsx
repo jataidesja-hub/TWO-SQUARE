@@ -18,9 +18,14 @@ import {
   calculateCalendarSummary,
   fetchCalendarDataFromSheet,
 } from './services/calendarLoader';
+import {
+  calculateUnidasSummary,
+  fetchUnidasDataFromSheet,
+} from './services/unidasLoader';
 import type { FilterState, FleetRecord } from './types/fleet';
 import type { DeliveryRecord } from './types/delivery';
 import type { CalendarMonthGroup } from './types/calendar';
+import type { UnidasVehicleRecord } from './types/unidas';
 import { GlobalHeader, type ActiveTab } from './components/GlobalHeader';
 import { IntroVideoSplash } from './components/IntroVideoSplash';
 import {
@@ -32,6 +37,7 @@ import { Map3DTab } from './components/Map3DTab';
 import { DeliveryMapTab } from './components/DeliveryMapTab';
 import { MapTitle3DOverlay } from './components/MapTitle3DOverlay';
 import { Calendar3DTab } from './components/Calendar3DTab';
+import { UnidasReturnTab } from './components/UnidasReturnTab';
 import { QuotesComparisonTab } from './components/QuotesComparisonTab';
 import { FleetByBaseTab } from './components/FleetByBaseTab';
 
@@ -44,7 +50,7 @@ const INITIAL_FILTERS: FilterState = {
 };
 
 const INTRO_SEEN_KEY = 'two_square_intro_seen_session';
-const PRESENTATION_CONFIG_STORAGE_KEY = 'two_square_presentation_config_v2';
+const PRESENTATION_CONFIG_STORAGE_KEY = 'two_square_presentation_config_v3';
 
 function loadSavedPresentationConfig(): PresentationConfig {
   try {
@@ -80,6 +86,7 @@ export function App() {
   const [presentationRemainingSec, setPresentationRemainingSec] = useState<number>(20);
   const [records, setRecords] = useState<FleetRecord[]>([]);
   const [deliveryRecords, setDeliveryRecords] = useState<DeliveryRecord[]>([]);
+  const [unidasRecords, setUnidasRecords] = useState<UnidasVehicleRecord[]>([]);
   const [calendarMonths, setCalendarMonths] = useState<CalendarMonthGroup[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -94,13 +101,15 @@ export function App() {
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const [fleetData, deliveriesData, calendarData] = await Promise.all([
+      const [fleetData, deliveriesData, unidasData, calendarData] = await Promise.all([
         fetchFleetDataFromSheet(),
         fetchDeliveryDataFromSheet().catch(() => [] as DeliveryRecord[]),
+        fetchUnidasDataFromSheet().catch(() => [] as UnidasVehicleRecord[]),
         fetchCalendarDataFromSheet().catch(() => [] as CalendarMonthGroup[]),
       ]);
       setRecords(fleetData);
       setDeliveryRecords(deliveriesData);
+      setUnidasRecords(unidasData);
       setCalendarMonths(calendarData);
       setLastUpdated(new Date());
       setDataSourceLabel('Google Sheets Ao Vivo');
@@ -188,6 +197,11 @@ export function App() {
   const deliverySummary = useMemo(
     () => calculateDeliverySummary(deliveryRecords),
     [deliveryRecords]
+  );
+
+  const unidasSummary = useMemo(
+    () => calculateUnidasSummary(unidasRecords),
+    [unidasRecords]
   );
 
   const calendarSummary = useMemo(
@@ -351,6 +365,7 @@ export function App() {
         bases={bases}
         summary={summary}
         deliverySummary={deliverySummary}
+        unidasSummary={unidasSummary}
         calendarSummary={calendarSummary}
         isLoading={isLoading}
         lastUpdated={lastUpdated}
@@ -513,6 +528,22 @@ export function App() {
                 onSelectStateFilter={(uf) =>
                   setFilters((prev) => ({ ...prev, estado: uf }))
                 }
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'unidas' && (
+            <motion.div
+              key="unidas"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.25 }}
+              className="max-w-[1540px] mx-auto px-4 sm:px-6 pt-5 pb-12"
+            >
+              <UnidasReturnTab
+                records={unidasRecords}
+                globalSearch={filters.busca}
               />
             </motion.div>
           )}
