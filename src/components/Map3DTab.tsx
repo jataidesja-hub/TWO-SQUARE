@@ -17,6 +17,10 @@ import {
 } from 'lucide-react';
 import type { FleetRecord, FleetSummaryTotals } from '../types/fleet';
 import { calculateFleetSummary, PROVIDER_LABELS } from '../services/dataLoader';
+import {
+  resolveCalloutPositions,
+  type ResolvedCallout,
+} from '../utils/calloutLayout';
 import { formatBRL, formatPercent } from '../utils/formatters';
 
 interface Map3DTabProps {
@@ -136,7 +140,6 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const markersRef = useRef<maplibregl.Marker[]>([]);
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const isDraggingRef = useRef(false);
   const dragStartXRef = useRef(0);
@@ -148,6 +151,9 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
   const [mapReady, setMapReady] = useState(false);
   const [autoOrbit, setAutoOrbit] = useState(true);
   const [mapTheme, setMapTheme] = useState<MapThemeMode>('satellite');
+  const [callouts, setCallouts] = useState<
+    Array<ResolvedCallout & { record: FleetRecord }>
+  >([]);
 
   const activeRecord = useMemo(
     () => records.find((r) => r.id === (selectedRecordId ?? hoveredRecordId)) ?? null,
@@ -180,8 +186,6 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
     mapRef.current = map;
 
     return () => {
-      markersRef.current.forEach((m) => m.remove());
-      markersRef.current = [];
       map.remove();
       mapRef.current = null;
     };
@@ -225,108 +229,105 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
     return () => cancelAnimationFrame(frameId);
   }, [mapReady, autoOrbit]);
 
-  // Draw glowing 3D beacons for 4x4 and POLO
+  // Fit bounds when filtered records change
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || records.length === 0 || selectedRecordId) return;
+
+    if (records.length === 1) {
+      map.flyTo({
+        center: [records[0].LONGITUDE, records[0].LATITUDE],
+        zoom: 9.2,
+        pitch: 52,
+        duration: 1400,
+      });
+    } else {
+      const bounds = new maplibregl.LngLatBounds();
+      records.forEach((rec) => bounds.extend([rec.LONGITUDE, rec.LATITUDE]));
+      map.fitBounds(bounds, {
+        padding: { top: 165, bottom: 135, left: 105, right: 430 },
+        pitch: 48,
+        maxZoom: 8.5,
+        duration: 1400,
+      });
+    }
+  }, [records, mapReady, selectedRecordId]);
+
+  // Project base coordinates to screen space and solve non-overlapping callout positions live
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
 
-    markersRef.current.forEach((m) => m.remove());
-    markersRef.current = [];
-
-    if (records.length === 0) return;
-
-    const bounds = new maplibregl.LngLatBounds();
     const coordCounts = new Map<string, number>();
-
-    records.forEach((rec) => {
+    const positionedRecords = records.map((rec) => {
       const coordKey = `${rec.LATITUDE.toFixed(4)}_${rec.LONGITUDE.toFixed(4)}`;
       const seen = coordCounts.get(coordKey) ?? 0;
       coordCounts.set(coordKey, seen + 1);
-
-      const lat = rec.LATITUDE + (seen > 0 ? Math.sin(seen * 2.2) * 0.014 : 0);
-      const lng = rec.LONGITUDE + (seen > 0 ? Math.cos(seen * 2.2) * 0.014 : 0);
-
-      bounds.extend([lng, lat]);
-
-      const is4x4 = rec.MODELO === '4x4';
-      const isActive = rec.id === selectedRecordId || rec.id === hoveredRecordId;
-
-      const el = document.createElement('div');
-      el.className = 'cursor-pointer select-none';
-      el.innerHTML = `
-        <div class="relative flex flex-col items-center group transition-all duration-300 ${
-          isActive ? 'scale-125 z-40' : 'hover:scale-115 z-10'
-        }">
-          <!-- Floating Holographic Label -->
-          <div class="mb-1 px-2.5 py-1 rounded-full backdrop-blur-xl border shadow-2xl flex items-center gap-1.5 transition-all ${
-            is4x4
-              ? 'bg-amber-950/90 border-amber-400/80 text-amber-200 shadow-amber-500/30'
-              : 'bg-cyan-950/90 border-cyan-400/80 text-cyan-200 shadow-cyan-500/30'
-          }">
-            <span class="w-2 h-2 rounded-full ${is4x4 ? 'bg-amber-400' : 'bg-cyan-400'}"></span>
-            <span class="text-[10px] font-black tracking-wider">${rec.MODELO}</span>
-            <span class="text-[10px] font-mono opacity-80">×${rec.QTD}</span>
-          </div>
-          <!-- Vertical 3D Light Stem -->
-          <div class="w-0.5 h-5 ${
-            is4x4
-              ? 'bg-gradient-to-b from-amber-400 to-transparent'
-              : 'bg-gradient-to-b from-cyan-400 to-transparent'
-          }"></div>
-          <!-- Ground Pulsing Beacon -->
-          <div class="relative w-3.5 h-3.5 rounded-full ${
-            is4x4
-              ? 'bg-amber-400 marker-pulse-amber shadow-[0_0_15px_#f59e0b]'
-              : 'bg-cyan-400 marker-pulse-cyan shadow-[0_0_15px_#06b6d4]'
-          }"></div>
-        </div>
-      `;
-
-      el.addEventListener('mouseenter', () => {
-        setHoveredRecordId(rec.id);
-      });
-      el.addEventListener('mouseleave', () => {
-        setHoveredRecordId((prev) => (prev === rec.id ? null : prev));
-      });
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        setAutoOrbit(false);
-        setSelectedRecordId(rec.id);
-        map.flyTo({
-          center: [lng, lat],
-          zoom: 10.5,
-          pitch: 58,
-          bearing: 22,
-          duration: 1600,
-          essential: true,
-        });
-      });
-
-      const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
-        .setLngLat([lng, lat])
-        .addTo(map);
-
-      markersRef.current.push(marker);
+      return {
+        rec,
+        lat: rec.LATITUDE + (seen > 0 ? Math.sin(seen * 2.2) * 0.012 : 0),
+        lng: rec.LONGITUDE + (seen > 0 ? Math.cos(seen * 2.2) * 0.012 : 0),
+      };
     });
 
-    if (!selectedRecordId) {
-      if (records.length === 1) {
-        map.flyTo({
-          center: [records[0].LONGITUDE, records[0].LATITUDE],
-          zoom: 9.2,
-          pitch: 52,
-          duration: 1400,
-        });
-      } else {
-        map.fitBounds(bounds, {
-          padding: { top: 150, bottom: 130, left: 100, right: 420 },
-          pitch: 48,
-          maxZoom: 8.5,
-          duration: 1500,
-        });
+    const recordById = new Map<string, FleetRecord>();
+    records.forEach((r) => recordById.set(r.id, r));
+
+    let rafPending = false;
+
+    const updateLayout = () => {
+      rafPending = false;
+      if (!mapRef.current || !mapContainerRef.current) return;
+
+      const rect = mapContainerRef.current.getBoundingClientRect();
+      const inputs = positionedRecords.map(({ rec, lat, lng }) => {
+        const pt = mapRef.current!.project([lng, lat]);
+        return {
+          id: rec.id,
+          ax: pt.x,
+          ay: pt.y,
+          width: 118,
+          height: 36,
+        };
+      });
+
+      const resolved = resolveCalloutPositions(inputs, {
+        viewportWidth: rect.width,
+        viewportHeight: rect.height,
+        padTop: 150,
+        padBottom: 108,
+        padLeft: 18,
+        padRight: 395,
+        gapX: 7,
+        gapY: 7,
+      });
+
+      setCallouts(
+        resolved
+          .map((item) => {
+            const record = recordById.get(item.id);
+            return record ? { ...item, record } : null;
+          })
+          .filter((x): x is ResolvedCallout & { record: FleetRecord } => x !== null)
+      );
+    };
+
+    const scheduleUpdate = () => {
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(updateLayout);
       }
-    }
-  }, [records, mapReady, selectedRecordId, hoveredRecordId]);
+    };
+
+    updateLayout();
+    map.on('move', scheduleUpdate);
+    map.on('resize', scheduleUpdate);
+
+    return () => {
+      map.off('move', scheduleUpdate);
+      map.off('resize', scheduleUpdate);
+    };
+  }, [records, mapReady]);
 
   const panelSummary = useMemo(
     () => (activeRecord ? calculateFleetSummary([activeRecord]) : summary),
@@ -362,6 +363,115 @@ export const Map3DTab: React.FC<Map3DTabProps> = ({
 
       {/* Subtle Ambient Vignette for Spatial Depth */}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_50%,rgba(3,7,18,0.7)_100%)]" />
+
+      {/* Collision-Free Leader Lines & Base Anchor Arrows (SVG Overlay) */}
+      <svg className="pointer-events-none absolute inset-0 w-full h-full z-10 overflow-visible">
+        {callouts.map((c) => {
+          const is4x4 = c.record.MODELO === '4x4';
+          const isActive = c.id === selectedRecordId || c.id === hoveredRecordId;
+          const color = is4x4 ? '#f59e0b' : '#06b6d4';
+          return (
+            <g key={`leader-${c.id}`}>
+              <line
+                x1={c.edgeX}
+                y1={c.edgeY}
+                x2={c.tipX}
+                y2={c.tipY}
+                stroke="rgba(2, 6, 23, 0.85)"
+                strokeWidth={isActive ? 4.8 : 3.2}
+                strokeLinecap="round"
+              />
+              <line
+                x1={c.edgeX}
+                y1={c.edgeY}
+                x2={c.tipX}
+                y2={c.tipY}
+                stroke={color}
+                strokeOpacity={isActive ? 1 : 0.85}
+                strokeWidth={isActive ? 2.2 : 1.5}
+                strokeLinecap="round"
+              />
+              <polygon
+                points={c.arrowPoints}
+                fill={color}
+                stroke="rgba(2, 6, 23, 0.9)"
+                strokeWidth={0.8}
+              />
+              <circle
+                cx={c.ax}
+                cy={c.ay}
+                r={isActive ? 9 : 6.5}
+                fill={color}
+                fillOpacity={isActive ? 0.35 : 0.22}
+              />
+              <circle
+                cx={c.ax}
+                cy={c.ay}
+                r={isActive ? 4.8 : 3.6}
+                fill={color}
+                stroke="#ffffff"
+                strokeWidth={1.3}
+              />
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* Non-Overlapping Floating Base Cards Layer */}
+      <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+        {callouts.map((c) => {
+          const rec = c.record;
+          const is4x4 = rec.MODELO === '4x4';
+          const isActive = rec.id === selectedRecordId || rec.id === hoveredRecordId;
+          const color = is4x4 ? '#f59e0b' : '#06b6d4';
+
+          return (
+            <button
+              key={`card-${rec.id}`}
+              type="button"
+              onMouseEnter={() => setHoveredRecordId(rec.id)}
+              onMouseLeave={() =>
+                setHoveredRecordId((prev) => (prev === rec.id ? null : prev))
+              }
+              onClick={(e) => {
+                e.stopPropagation();
+                flyToRecord(rec);
+              }}
+              style={{
+                width: c.width,
+                height: c.height,
+                transform: `translate3d(${c.left}px, ${c.top}px, 0) scale(${isActive ? 1.08 : 1})`,
+                borderColor: isActive ? '#ffffff' : `${color}bb`,
+                boxShadow: isActive
+                  ? `0 12px 28px -4px ${color}88, 0 0 16px ${color}55`
+                  : `0 8px 20px -6px rgba(0,0,0,0.85)`,
+                zIndex: isActive ? 40 : 20,
+              }}
+              className={`pointer-events-auto absolute top-0 left-0 px-2.5 py-1 rounded-xl backdrop-blur-xl border flex flex-col justify-center text-left cursor-pointer transition-shadow duration-200 ${
+                is4x4 ? 'bg-amber-950/90 text-amber-100' : 'bg-slate-950/90 text-cyan-100'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 w-full">
+                <div className="flex items-center gap-1 min-w-0">
+                  <span
+                    style={{ backgroundColor: color }}
+                    className="w-2 h-2 rounded-full shrink-0"
+                  />
+                  <span className="text-[10px] font-black tracking-wide truncate">
+                    {rec.MODELO} ×{rec.QTD}
+                  </span>
+                </div>
+                <span className="text-[9px] font-mono opacity-80 shrink-0">
+                  {rec.ESTADO}
+                </span>
+              </div>
+              <span className="text-[9px] text-slate-300 truncate w-full leading-tight">
+                {rec.CIDADE}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Floating Map Layer Pill (Dark Tático vs Satélite 3D) on Bottom-Left above carousel */}
       <div className="fixed bottom-24 left-6 z-30 flex items-center gap-1.5 bg-slate-950/75 backdrop-blur-2xl p-1 rounded-full border border-white/10 shadow-2xl">

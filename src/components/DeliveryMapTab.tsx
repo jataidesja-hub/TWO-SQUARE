@@ -30,6 +30,10 @@ import {
   groupDeliveriesByCity,
   STATUS_CATEGORY_META,
 } from '../services/deliveryLoader';
+import {
+  resolveCalloutPositions,
+  type ResolvedCallout,
+} from '../utils/calloutLayout';
 import { formatPercent } from '../utils/formatters';
 
 interface DeliveryMapTabProps {
@@ -134,7 +138,6 @@ export const DeliveryMapTab: React.FC<DeliveryMapTabProps> = ({
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const markersRef = useRef<maplibregl.Marker[]>([]);
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const isDraggingRef = useRef(false);
   const dragStartXRef = useRef(0);
@@ -150,6 +153,9 @@ export const DeliveryMapTab: React.FC<DeliveryMapTabProps> = ({
   const [mapReady, setMapReady] = useState(false);
   const [autoOrbit, setAutoOrbit] = useState(true);
   const [mapTheme, setMapTheme] = useState<MapThemeMode>('satellite');
+  const [callouts, setCallouts] = useState<
+    Array<ResolvedCallout & { city: CityDeliveryGroup }>
+  >([]);
 
   // Filter delivery records by UF, Status category, Global search, and Plate/Chassi search
   const filteredDeliveries = useMemo(() => {
@@ -222,8 +228,6 @@ export const DeliveryMapTab: React.FC<DeliveryMapTabProps> = ({
     mapRef.current = map;
 
     return () => {
-      markersRef.current.forEach((m) => m.remove());
-      markersRef.current = [];
       map.remove();
       mapRef.current = null;
     };
@@ -266,119 +270,93 @@ export const DeliveryMapTab: React.FC<DeliveryMapTabProps> = ({
     return () => cancelAnimationFrame(frameId);
   }, [mapReady, autoOrbit]);
 
-  // Render Multi-Status Color-Coded 3D City Beacons on Map
+  // Fit camera bounds whenever filtered cities change (without resetting when user selects a city)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || cityGroups.length === 0 || selectedCityKey) return;
+
+    if (cityGroups.length === 1) {
+      map.flyTo({
+        center: [cityGroups[0].longitude, cityGroups[0].latitude],
+        zoom: 8.5,
+        pitch: 50,
+        duration: 1300,
+      });
+    } else {
+      const bounds = new maplibregl.LngLatBounds();
+      cityGroups.forEach((city) => bounds.extend([city.longitude, city.latitude]));
+      map.fitBounds(bounds, {
+        padding: { top: 185, bottom: 135, left: 110, right: 455 },
+        pitch: 48,
+        maxZoom: 7.5,
+        duration: 1400,
+      });
+    }
+  }, [cityGroups, mapReady, selectedCityKey]);
+
+  // Project city coordinates to screen space and solve non-overlapping callout positions live
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
 
-    markersRef.current.forEach((m) => m.remove());
-    markersRef.current = [];
+    const cityByKey = new Map<string, CityDeliveryGroup>();
+    cityGroups.forEach((c) => cityByKey.set(c.key, c));
 
-    if (cityGroups.length === 0) return;
+    let rafPending = false;
 
-    const bounds = new maplibregl.LngLatBounds();
+    const updateLayout = () => {
+      rafPending = false;
+      if (!mapRef.current || !mapContainerRef.current) return;
 
-    cityGroups.forEach((city) => {
-      bounds.extend([city.longitude, city.latitude]);
-
-      const isActive = city.key === selectedCityKey || city.key === hoveredCityKey;
-      const colorHex = city.dominantColorHex;
-
-      // Build mini status segments bar inside marker
-      const segments: Array<{ count: number; color: string }> = [
-        { count: city.entregues, color: STATUS_CATEGORY_META.ENTREGUE.colorHex },
-        { count: city.agRetirada, color: STATUS_CATEGORY_META.AG_RETIRADA.colorHex },
-        { count: city.emTransporte, color: STATUS_CATEGORY_META.EM_TRANSPORTE.colorHex },
-        { count: city.acessorios, color: STATUS_CATEGORY_META.ACESSORIOS.colorHex },
-        { count: city.tratativa, color: STATUS_CATEGORY_META.TRATATIVA.colorHex },
-        { count: city.retidos, color: STATUS_CATEGORY_META.RETIDO.colorHex },
-      ].filter((s) => s.count > 0);
-
-      const segmentsHtml = segments
-        .map(
-          (s) =>
-            `<span style="width:${Math.max(14, Math.round((s.count / city.total) * 100))}%;background:${s.color};height:4px;display:block"></span>`
-        )
-        .join('');
-
-      const el = document.createElement('div');
-      el.className = 'cursor-pointer select-none';
-      el.innerHTML = `
-        <div class="relative flex flex-col items-center group transition-all duration-300 ${
-          isActive ? 'scale-125 z-40' : 'hover:scale-115 z-10'
-        }">
-          <!-- Floating Holographic City Pill -->
-          <div style="border-color:${colorHex}99;box-shadow:0 10px 25px -5px ${colorHex}55" class="mb-1 px-3 py-1.5 rounded-2xl bg-slate-950/90 backdrop-blur-xl border flex flex-col gap-1 min-w-[125px]">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5">
-                <span style="background:${colorHex};box-shadow:0 0 8px ${colorHex}" class="w-2.5 h-2.5 rounded-full shrink-0"></span>
-                <span class="text-[11px] font-black text-white tracking-tight whitespace-nowrap">${city.cidade}</span>
-              </div>
-              <span class="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-white/10 text-white">${city.total}</span>
-            </div>
-            <!-- Multi-color status proportion bar -->
-            <div class="w-full h-1 rounded-full overflow-hidden flex bg-slate-800">
-              ${segmentsHtml}
-            </div>
-            <div class="flex items-center justify-between text-[9px] font-mono text-slate-300">
-              <span class="text-emerald-300 font-bold">${city.entregues} entregues</span>
-              <span>${city.estado}</span>
-            </div>
-          </div>
-
-          <!-- Vertical 3D Light Beam -->
-          <div style="background:linear-gradient(to bottom, ${colorHex}, transparent)" class="w-0.5 h-6"></div>
-
-          <!-- Ground Glowing Beacon -->
-          <div style="background:${colorHex};box-shadow:0 0 18px ${colorHex}" class="relative w-3.5 h-3.5 rounded-full"></div>
-        </div>
-      `;
-
-      el.addEventListener('mouseenter', () => {
-        setHoveredCityKey(city.key);
-      });
-      el.addEventListener('mouseleave', () => {
-        setHoveredCityKey((prev) => (prev === city.key ? null : prev));
-      });
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        setAutoOrbit(false);
-        setSelectedCityKey(city.key);
-        map.flyTo({
-          center: [city.longitude, city.latitude],
-          zoom: 9.2,
-          pitch: 56,
-          bearing: 16,
-          duration: 1500,
-          essential: true,
-        });
+      const rect = mapContainerRef.current.getBoundingClientRect();
+      const inputs = cityGroups.map((city) => {
+        const pt = mapRef.current!.project([city.longitude, city.latitude]);
+        return {
+          id: city.key,
+          ax: pt.x,
+          ay: pt.y,
+          width: 152,
+          height: 54,
+        };
       });
 
-      const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
-        .setLngLat([city.longitude, city.latitude])
-        .addTo(map);
+      const resolved = resolveCalloutPositions(inputs, {
+        viewportWidth: rect.width,
+        viewportHeight: rect.height,
+        padTop: 185,
+        padBottom: 110,
+        padLeft: 20,
+        padRight: 425,
+        gapX: 10,
+        gapY: 10,
+      });
 
-      markersRef.current.push(marker);
-    });
+      setCallouts(
+        resolved
+          .map((item) => {
+            const city = cityByKey.get(item.id);
+            return city ? { ...item, city } : null;
+          })
+          .filter((x): x is ResolvedCallout & { city: CityDeliveryGroup } => x !== null)
+      );
+    };
 
-    if (!selectedCityKey) {
-      if (cityGroups.length === 1) {
-        map.flyTo({
-          center: [cityGroups[0].longitude, cityGroups[0].latitude],
-          zoom: 8.5,
-          pitch: 50,
-          duration: 1300,
-        });
-      } else {
-        map.fitBounds(bounds, {
-          padding: { top: 170, bottom: 130, left: 100, right: 440 },
-          pitch: 48,
-          maxZoom: 7.5,
-          duration: 1500,
-        });
+    const scheduleUpdate = () => {
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(updateLayout);
       }
-    }
-  }, [cityGroups, mapReady, selectedCityKey, hoveredCityKey]);
+    };
+
+    updateLayout();
+    map.on('move', scheduleUpdate);
+    map.on('resize', scheduleUpdate);
+
+    return () => {
+      map.off('move', scheduleUpdate);
+      map.off('resize', scheduleUpdate);
+    };
+  }, [cityGroups, mapReady]);
 
   const flyToCity = (city: CityDeliveryGroup) => {
     setAutoOrbit(false);
@@ -457,6 +435,145 @@ export const DeliveryMapTab: React.FC<DeliveryMapTabProps> = ({
 
       {/* Ambient Depth Vignette */}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_50%,rgba(3,7,18,0.72)_100%)]" />
+
+      {/* Collision-Free Leader Lines & City Anchor Arrows (SVG Overlay) */}
+      <svg className="pointer-events-none absolute inset-0 w-full h-full z-10 overflow-visible">
+        {callouts.map((c) => {
+          const isActive = c.id === selectedCityKey || c.id === hoveredCityKey;
+          const color = c.city.dominantColorHex;
+          return (
+            <g key={`leader-${c.id}`}>
+              {/* Dark outer halo for high readability over satellite terrain */}
+              <line
+                x1={c.edgeX}
+                y1={c.edgeY}
+                x2={c.tipX}
+                y2={c.tipY}
+                stroke="rgba(2, 6, 23, 0.85)"
+                strokeWidth={isActive ? 5 : 3.5}
+                strokeLinecap="round"
+              />
+              {/* Colored glowing leader line */}
+              <line
+                x1={c.edgeX}
+                y1={c.edgeY}
+                x2={c.tipX}
+                y2={c.tipY}
+                stroke={color}
+                strokeOpacity={isActive ? 1 : 0.88}
+                strokeWidth={isActive ? 2.4 : 1.6}
+                strokeLinecap="round"
+              />
+              {/* Crisp Arrowhead pointing directly to the city */}
+              <polygon
+                points={c.arrowPoints}
+                fill={color}
+                stroke="rgba(2, 6, 23, 0.9)"
+                strokeWidth={0.8}
+              />
+              {/* Pulsing target halo on exact city coordinate */}
+              <circle
+                cx={c.ax}
+                cy={c.ay}
+                r={isActive ? 10 : 7}
+                fill={color}
+                fillOpacity={isActive ? 0.35 : 0.22}
+              />
+              {/* Solid city beacon dot */}
+              <circle
+                cx={c.ax}
+                cy={c.ay}
+                r={isActive ? 5 : 4}
+                fill={color}
+                stroke="#ffffff"
+                strokeWidth={1.4}
+              />
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* Non-Overlapping Floating City Cards Layer */}
+      <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+        {callouts.map((c) => {
+          const { city } = c;
+          const isActive = city.key === selectedCityKey || city.key === hoveredCityKey;
+          const colorHex = city.dominantColorHex;
+          const segments: Array<{ count: number; color: string }> = [
+            { count: city.entregues, color: STATUS_CATEGORY_META.ENTREGUE.colorHex },
+            { count: city.agRetirada, color: STATUS_CATEGORY_META.AG_RETIRADA.colorHex },
+            { count: city.emTransporte, color: STATUS_CATEGORY_META.EM_TRANSPORTE.colorHex },
+            { count: city.acessorios, color: STATUS_CATEGORY_META.ACESSORIOS.colorHex },
+            { count: city.tratativa, color: STATUS_CATEGORY_META.TRATATIVA.colorHex },
+            { count: city.retidos, color: STATUS_CATEGORY_META.RETIDO.colorHex },
+          ].filter((s) => s.count > 0);
+
+          return (
+            <button
+              key={`card-${city.key}`}
+              type="button"
+              onMouseEnter={() => setHoveredCityKey(city.key)}
+              onMouseLeave={() =>
+                setHoveredCityKey((prev) => (prev === city.key ? null : prev))
+              }
+              onClick={(e) => {
+                e.stopPropagation();
+                flyToCity(city);
+              }}
+              style={{
+                width: c.width,
+                height: c.height,
+                transform: `translate3d(${c.left}px, ${c.top}px, 0) scale(${isActive ? 1.07 : 1})`,
+                borderColor: isActive ? '#ffffff' : `${colorHex}bb`,
+                boxShadow: isActive
+                  ? `0 14px 32px -4px ${colorHex}88, 0 0 18px ${colorHex}55`
+                  : `0 10px 24px -6px rgba(0,0,0,0.85), 0 0 12px ${colorHex}30`,
+                zIndex: isActive ? 40 : 20,
+              }}
+              className="pointer-events-auto absolute top-0 left-0 px-2.5 py-1.5 rounded-2xl bg-slate-950/90 backdrop-blur-xl border flex flex-col justify-between text-left cursor-pointer transition-shadow duration-200"
+            >
+              <div className="flex items-center justify-between gap-1.5 w-full">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    style={{
+                      backgroundColor: colorHex,
+                      boxShadow: `0 0 8px ${colorHex}`,
+                    }}
+                    className="w-2 h-2 rounded-full shrink-0"
+                  />
+                  <span className="text-[10.5px] font-black text-white tracking-tight truncate">
+                    {city.cidade}
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-white/10 text-white shrink-0">
+                  {city.total}
+                </span>
+              </div>
+
+              {/* Multi-color status proportion bar */}
+              <div className="w-full h-1 rounded-full overflow-hidden flex bg-slate-800">
+                {segments.map((s, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      width: `${Math.max(12, Math.round((s.count / city.total) * 100))}%`,
+                      backgroundColor: s.color,
+                    }}
+                    className="h-full block"
+                  />
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between text-[9px] font-mono text-slate-300 w-full">
+                <span className="text-emerald-300 font-bold">
+                  {city.entregues} entregues
+                </span>
+                <span className="font-bold text-slate-400">{city.estado}</span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Floating Color-Coded Status Legend & Filter Pills (Top-Left below header) */}
       <div className="fixed top-36 left-5 z-30 flex flex-wrap items-center gap-1.5 max-w-[calc(100vw-430px)] pointer-events-none">
